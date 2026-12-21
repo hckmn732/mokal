@@ -1,0 +1,124 @@
+/* Mokal — floating bar and bubbles, as in captures/maquette-barre-flottante.html. Pages shown
+   in frames of the site's page: transparent background, nothing outside our own boxes.
+   Colors from app/tokens.css only. */
+@import url("../app/tokens.css");
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+:root { --alert-ico: var(--logo-fish); --life: rgb(var(--cyan-rgb) / .55); }
+html, body { margin: 0; background: transparent; color: var(--text); font: 13.5px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+body { overflow: hidden; }
+
+/* The frame is a little larger than the bar: room for its shadow (the page sizes the frame
+   from what we post: nothing outside our boxes catches the page's clicks). */
+body.part-bar { padding: 14px 18px 18px; }
+@property --a { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+
+/* --- The bar ------------------------------------------------------------------------ */
+.fbar { animation: rise .22s cubic-bezier(.2, 0, 0, 1); }
+.bar { position: relative; display: flex; align-items: flex-end; gap: 2px; margin: 0; padding: 6px 6px 6px 8px; border-radius: 24px;
+  background: rgb(var(--white-rgb) / .96); border: 1.5px solid transparent; background-clip: padding-box;
+  box-shadow: 0 2px 6px rgb(var(--black-rgb) / .12), 0 10px 30px rgb(var(--black-rgb) / .14); }
+/* Focus: a fine blue ring that turns around the bar. */
+.bar:focus-within { background: linear-gradient(var(--card), var(--card)) padding-box,
+  conic-gradient(from var(--a, 0deg), var(--accent), rgb(var(--cyan-rgb) / .6), var(--accent-soft), rgb(var(--cyan-rgb) / .6), var(--accent)) border-box;
+  animation: spin 3s linear infinite; }
+.brand { width: 32px; height: 32px; border-radius: 50%; background: var(--grad); color: var(--accent-ink); display: grid; place-items: center;
+  flex: none; margin-bottom: 1px; user-select: none; }
+.bar textarea { flex: 1; min-width: 0; border: 0; outline: none !important; box-shadow: none; resize: none; background: transparent;
+  font: 14px/1.45 var(--font); color: var(--text); padding: 7px 6px; max-height: 120px; align-self: center; overflow-y: auto; }
+.bar textarea::placeholder { color: var(--faint); }
+/* One line of text: it stays on the buttons' line, never wraps, no scrollbar (fitInput). */
+.bar.single textarea { white-space: nowrap; overflow: hidden; }
+/* Several lines: the input takes the first row, the buttons go under it. */
+.bar.multi { flex-wrap: wrap; border-radius: 20px; }
+.bar.multi textarea { order: -1; flex-basis: 100%; padding-left: 10px; }
+.bar.multi .brand { margin-right: auto; }
+
+.bar button { font: inherit; }
+.ib { width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; background: transparent; color: var(--muted); display: grid; place-items: center;
+  cursor: pointer; flex: none; position: relative; overflow: hidden; transition: background .15s, transform .15s; }
+.ib:hover { background: var(--hover); }
+.ib:active { transform: scale(.92); }
+.ib:focus-visible, .send:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ib.on { background: var(--danger-soft); color: var(--danger); animation: pulse 1s infinite; }
+.ib.live.on { background: var(--grad); color: var(--accent-ink); animation: none; }
+.send { width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; flex: none;
+  color: var(--accent-ink); background: var(--grad); box-shadow: 0 3px 10px rgb(var(--accent-rgb) / .25); transition: transform .15s; position: relative; overflow: hidden; }
+.send:hover:not(:disabled) { transform: scale(1.08); }
+.send:disabled { background: rgb(var(--ink-rgb) / .12); color: rgb(var(--ink-rgb) / .38); box-shadow: none; cursor: default; }
+/* Stop: the send button turned red, a white square. */
+.send.stop { background: var(--danger); box-shadow: none; }
+.send.stop::after { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--accent-ink); }
+/* The bar's × lives in the page, outside the frame (lib/page-bar.js): inside it would be cut off. */
+.bar .quit { display: none !important; }
+.meta { font-size: 11px; color: var(--faint); text-align: center; margin: 5px 0 0; text-shadow: 0 1px 0 rgb(var(--white-rgb)); }
+#err { margin: 6px 16px 0; font-size: 12.5px; color: var(--warn); background: rgb(var(--warm-rgb) / .97); border-radius: 12px; padding: 6px 10px;
+  box-shadow: 0 2px 8px rgb(var(--black-rgb) / .12); }
+#err.warn { color: var(--warn); }
+.rip { position: absolute; border-radius: 50%; background: currentColor; opacity: .16; transform: scale(0); animation: ripple .5s ease-out forwards; pointer-events: none; }
+
+/* Task running: the bar folds into a compact form (the page stays visible): the brand
+   pulses, what Mokal does, Stop. */
+.status { display: none; }
+.fbar.busy .meta { display: none; }
+.bar.busy { width: max-content; max-width: 100%; margin-left: auto; align-items: center; padding: 6px; }
+.bar.busy textarea, .bar.busy #mic, .bar.busy #live, .bar.busy #attach, .bar.busy #send, .bar.busy .attach-list { display: none; }
+.bar.busy .brand { animation: pulse-o 1s infinite; margin: 0; }
+.bar.busy .status { display: block; max-width: 300px; padding: 0 10px 0 8px; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar.busy .status b { color: var(--text); font-weight: 500; }
+.dots { display: inline-flex; gap: 3px; margin-left: 4px; vertical-align: middle; }
+.dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); animation: dot 1s infinite ease-in-out; }
+.dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+
+@keyframes spin { to { --a: 360deg; } }
+@keyframes rise { from { opacity: 0; transform: scale(.94) translateY(6px); } }
+@keyframes pulse { 50% { opacity: .55; } }
+@keyframes pulse-o { 50% { opacity: .55; } }
+@keyframes dot { 0%, 80%, 100% { transform: scale(.5); opacity: .4; } 40% { transform: scale(1); opacity: 1; } }
+@keyframes ripple { to { transform: scale(2.6); opacity: 0; } }
+
+/* --- Attachments: a row of chips above the input; the bar wraps when there are some. --- */
+.bar.has-attach { flex-wrap: wrap; }
+.attach-list { order: -2; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 2px; padding: 2px 2px 0; list-style: none; }
+.attach-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; padding: 2px 3px 2px 6px; border-radius: 8px;
+  background: var(--surface-2); border: 1px solid var(--line); font-size: 12px; color: var(--text); }
+.attach-kind { flex: none; font: 600 9px/1 var(--mono); padding: 3px 4px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
+.attach-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.attach-size { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
+.bar .attach-remove { width: 20px; height: 20px; border: 0; padding: 0; border-radius: 50%; background: transparent; color: var(--faint); font-size: 14px; line-height: 1; cursor: pointer; }
+.bar .attach-remove:hover { background: var(--danger-soft); color: var(--danger); }
+.bar.dropping { outline: 2px dashed var(--accent); outline-offset: 3px; }
+
+/* --- Bubbles: at most 3, top right; a header (icon, title), the text, a life line. --- */
+.bubbles { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 2px 8px 10px; }
+.bubble { position: relative; overflow: hidden; max-height: 300px; padding: 10px 12px; border-radius: 16px; cursor: pointer; font-size: 13px;
+  background: rgb(var(--white-rgb) / .86); backdrop-filter: blur(10px) saturate(1.2); box-shadow: 0 2px 8px rgb(var(--black-rgb) / .12);
+  overflow-wrap: anywhere; animation: bin .3s cubic-bezier(.2, 0, 0, 1); transition: opacity .3s, transform .3s; }
+.bubble.out { opacity: 0; transform: translateX(20px); }
+.bubble .hd { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); font-weight: 500; margin-bottom: 2px; padding-right: 18px; }
+.bubble .ico { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; line-height: 1; color: var(--accent-ink); background: var(--grad); flex: none; }
+.bubble .btext { display: block; white-space: pre-wrap; }
+.bubble.step { padding: 7px 12px; font-size: 12.5px; color: var(--muted); }
+.bubble.step .hd { margin: 0; }
+.bubble.step .btext { display: none; }
+.bubble.alert { background: rgb(var(--warm-rgb) / .95); }
+.bubble.alert .ico { background: var(--alert-ico); }
+.bubble.err .ico { background: var(--danger); }
+.bubble .acts { display: flex; gap: 6px; margin-top: 8px; }
+.bubble .acts button { border: 0; border-radius: 16px; padding: 5px 12px; font: 500 12px var(--font); cursor: pointer; }
+.bubble .acts .yes { background: var(--accent); color: var(--accent-ink); }
+.bubble .acts .no { background: transparent; color: var(--accent); }
+.bubble .acts button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bubble .life { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--life); transform-origin: left; }
+.bubble .tok, .bubble .tokens { margin-top: 6px; font-size: 11px; color: var(--faint); border-top: 1px solid rgb(var(--black-rgb) / .06); padding-top: 5px; }
+.bubble .bx { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  color: var(--faint); cursor: pointer; opacity: 0; font-size: 11px; line-height: 1; transition: opacity .15s; }
+.bubble:hover .bx, .bubble .bx:focus-visible { opacity: 1; }
+.bubble .bx:hover { background: var(--hover); color: var(--text); }
+@keyframes bin { from { opacity: 0; transform: translateX(24px) scale(.96); } }
+@keyframes shrink { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* A page reading in progress (set by the page script): animations hold still, nothing is hidden. */
+:root[data-still] *, :root[data-still] *::before, :root[data-still] *::after { animation-play-state: paused !important; transition: none !important; }
+/* The logo's mark inside a round badge (brand, bubble icon). */
+.logo-mark { width: 64%; height: 64%; display: block; }

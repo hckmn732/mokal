@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Page cachée (lot 2)</title></head>
+<body>
+<h1>Onglet caché</h1>
+<p><button id="plus" type="button">Ajouter un point</button> <span id="count">0</span></p>
+<p><input id="note" aria-label="Note" autocomplete="off"></p>
+<p><button id="payer" type="button">Payer la commande</button> <span id="paid">non</span></p>
+<p><a id="neuf" href="/pages/nav-c.html?lot2=1" target="_blank">Ouvrir le détail (nouvel onglet)</a></p>
+<script>
+  // Records each click: isTrusted and visibility of the document at that moment.
+  window.__ev = [];
+  document.addEventListener('click', (e) => window.__ev.push({ id: e.target.id, trusted: e.isTrusted, vis: document.visibilityState }), true);
+  document.querySelector('#plus').addEventListener('click', () => { const c = document.querySelector('#count'); c.textContent = String(+c.textContent + 1); });
+  document.querySelector('#payer').addEventListener('click', () => { document.querySelector('#paid').textContent = 'oui'; });
+</script>
+</body></html>

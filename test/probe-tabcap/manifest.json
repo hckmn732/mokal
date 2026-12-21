@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Mokal — sonde : capture d'onglet",
+  "version": "0.0.1",
+  "description": "Mesure de chrome.tabCapture sur la page ouverte, pages locales seulement. Ne jamais publier.",
+  "background": { "service_worker": "sw.js", "type": "module" },
+  "permissions": ["tabCapture", "offscreen", "scripting", "tabs"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "action": { "default_title": "Sonde : capture d'onglet" }
+}

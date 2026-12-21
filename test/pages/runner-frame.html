@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Coureur</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #f7f7f7; overflow: hidden; }
+  #ground { position: absolute; left: 0; right: 0; top: 240px; height: 2px; background: #555; }
+  #player { position: absolute; left: 80px; top: 200px; width: 30px; height: 40px; background: #3a7bd5; }
+  .ob { position: absolute; top: 205px; width: 20px; height: 35px; background: #222; }
+</style>
+<body>
+<div id="ground"></div><div id="player"></div>
+<script>
+  // A small runner, like a dinosaur game: dark blocks come from the right; Space makes the player
+  // jump for 600 ms. A block that reaches the player on the ground is a crash. Started by the bench.
+  let speed = 300; // px per second
+  let accel = 0; // px per second added at each new block
+  let freeze = false; // a crash stops the game, as in a real one (the screen no longer moves)
+  let frozen = false;
+  const player = document.getElementById('player');
+  let jumpUntil = 0;
+  let obs = [];
+  let passed = 0;
+  let crashes = 0;
+  let running = false;
+  let lastSpawn = 0;
+  let left = Infinity; // blocks still to send
+  const tell = (extra) => parent.postMessage({ gameFrame: true, ...extra }, '*');
+  window.addEventListener('keydown', (e) => {
+    tell({ type: e.type, key: e.key, trusted: e.isTrusted });
+    if (e.key === ' ' && performance.now() > jumpUntil) jumpUntil = performance.now() + 600;
+  }, true);
+  window.addEventListener('pointerdown', (e) => tell({ type: e.type, trusted: e.isTrusted }), true);
+  window.addEventListener('message', (e) => { if (e.data?.runner === 'start') { const o = e.data.opts ?? {}; running = true; left = e.data.count ?? Infinity; passed = 0; crashes = 0; speed = 300; accel = o.accel ?? 0; freeze = !!o.freeze; obs.forEach((b) => b.el.remove()); obs = []; lastSpawn = performance.now(); if (frozen) { frozen = false; last = performance.now(); requestAnimationFrame(frame); } } if (e.data?.runner === 'stop') running = false; });
+  let last = performance.now();
+  function frame(now) {
+    const dt = (now - last) / 1000;
+    last = now;
+    const up = now < jumpUntil;
+    player.style.top = up ? '120px' : '200px';
+    if (running && left > 0 && now - lastSpawn > 1400) {
+      lastSpawn = now;
+      left--;
+      if (obs.length || passed || crashes) speed += accel;
+      const el = document.createElement('div');
+      el.className = 'ob';
+      document.body.appendChild(el);
+      obs.push({ el, x: innerWidth, hit: false });
+    }
+    for (const o of obs) {
+      o.x -= speed * dt;
+      o.el.style.left = `${o.x}px`;
+      if (!o.hit && o.x < 110 && o.x + 20 > 80) {
+        if (!up) { o.hit = true; crashes++; tell({ type: 'crash', crashes, passed }); if (freeze) { frozen = true; running = false; } }
+      }
+      if (!o.done && o.x + 20 < 80) { o.done = true; if (!o.hit) passed++; tell({ type: 'score', crashes, passed }); }
+    }
+    obs = obs.filter((o) => { if (o.x < -40) { o.el.remove(); return false; } return true; });
+    if (!frozen) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

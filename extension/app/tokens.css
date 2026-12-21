@@ -1,0 +1,103 @@
+/* Mokal — design tokens (Dec 20 2026): a light, Chrome-like look, with a hint of glass.
+   Shared by the Discussion, the Settings, the document page, the floating bar and its bubbles.
+   No remote resources: Geist and Geist Mono are bundled (fonts/, SIL OFL 1.1 license in
+   fonts/OFL.txt), the system font as fallback. */
+@font-face { font-family: "Geist"; src: url("../fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("../fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+:root {
+  color-scheme: light;
+  --font: "Geist", ui-sans-serif, system-ui, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Surfaces */
+  --surface: #F8FAFD;      /* page background */
+  --surface-2: #F0F4F9;    /* chips, tags, quiet areas */
+  --card: #FFFFFF;         /* groups and cards */
+  --card-glass: rgba(255, 255, 255, .78);
+  --blur: blur(14px) saturate(140%);
+  --hover: rgba(68, 71, 70, .08);
+  --line: #E1E3E1;
+  --line-2: #EEF0EE;
+
+  /* Text */
+  --text: #1F1F1F;
+  --muted: #444746;
+  --faint: #6B6E6C;        /* 4.5:1 on --surface */
+
+  /* Accent and states */
+  --accent: #0B57D0;
+  --accent-h: #0842A0;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #D3E3FD;
+  --on-soft: #041E49;
+  --grad: linear-gradient(135deg, #0B57D0, #3B7BE8 60%, #5B93EE);
+  --ok: #146C2E;
+  --ok-soft: #C4EED0;
+  --warn: #8A4A00;
+  --warn-soft: #FFE8C7;
+  --danger: #B3261E;
+  --danger-soft: #F9DEDC;
+
+  /* Shape and depth */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r: 12px;
+  --r-lg: 16px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .06), 0 1px 3px rgba(0, 0, 0, .05);
+  --shadow: 0 2px 6px rgba(0, 0, 0, .06), 0 8px 24px rgba(0, 0, 0, .08);
+
+  /* Motion */
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  --fast: .15s;
+
+  /* Older names still used by screens not redrawn yet (lots 4 to 6 remove them). */
+  --bg: var(--surface);
+  --line-strong: #C4C7C5;
+  --cyan: #5B93EE;
+
+
+  /* Lot 7: every color of the pages as an RGB triple, written once here (rgb(var(--x-rgb) / a)). */
+  --accent-rgb: 11 87 208;
+  --black-rgb: 0 0 0;
+  --c-6b3205-rgb: 107 50 5;
+  --cyan-rgb: 91 147 238;
+  --danger-rgb: 179 38 30;
+  --ink-rgb: 31 31 31;
+  --ok-rgb: 20 108 46;
+  --warm-rgb: 255 247 237;
+  --warn-rgb: 138 74 0;
+  --white-rgb: 255 255 255;
+  /* Discussion (mockup, U1): site initial, hovered card border, focus ring, shimmer, first launch. */
+  --fav-ink: #E8710A;
+  --soft-line: #C6D4F5;
+  --ring-2: #A8C7FA;
+  --accent-wash: #EAF1FD;
+  --onb-top: #EEF3FD;
+  /* Service logos (brand colors), lot 7. */
+  --logo-claude: #C96A3B;
+  --logo-openai: #10A37F;
+  --logo-deepseek: #4D6BFE;
+  --logo-gemini: #2F7D6D;
+  --logo-fish: #E0662E;
+  --logo-custom: #5B6B78;
+  --logo-demo: #8A9AA8;
+  --logo-chrome: #0B6E99;
+  font-family: var(--font);
+}
+
+/* Reduced transparency: opaque cards, no blur. */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --card-glass: #FFFFFF; --blur: none; }
+}
+
+/* Reduced motion: no animation or transition. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* Settings (mockup, U2): selected chip and segment, switch off, toast. */
+:root {
+  --chip-on: #C2E7FF;
+  --chip-on-ink: #001D35;
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Discussion de test (phase 22)</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; }
+  main { padding: 24px; max-width: 520px; }
+  #msgs { list-style: none; padding: 0; min-height: 80px; border: 1px solid #ccd; border-radius: 8px; }
+  #msgs li { padding: 4px 10px; }
+  .saisie { display: flex; gap: 8px; margin-top: 12px; }
+  textarea { flex: 1; height: 44px; font: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Discussion</h1>
+  <ul id="msgs"></ul>
+  <!-- Outside any form, as in messaging apps: Enter sends. -->
+  <div class="saisie">
+    <textarea id="message" aria-label="Écris un message" placeholder="Écris un message"></textarea>
+    <button id="envoyer" aria-label="Envoyer">Envoyer</button>
+  </div>
+  <p id="envoyes">Envoyés : 0</p>
+</main>
+<script>
+  let n = 0;
+  const box = document.getElementById('message');
+  function send() {
+    const t = box.value.trim();
+    if (!t) return;
+    const li = document.createElement('li');
+    li.textContent = t;
+    document.getElementById('msgs').append(li);
+    box.value = '';
+    document.getElementById('envoyes').textContent = `Envoyés : ${++n}`;
+  }
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+  document.getElementById('envoyer').onclick = send;
+</script>
+</body>
+</html>

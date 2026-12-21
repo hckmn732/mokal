@@ -1,0 +1,19 @@
+/* Settings in the panel (layout/panel-settings.js) and the few shared rules the panel still uses. */
+
+/* Settings open: they take the whole panel, header included (they have their own
+   "‹ Discussion / Settings" header). */
+body[data-settings-pane="on"] main.layout, body[data-settings-pane="on"] .topbar,
+body[data-settings-pane="on"] #guards-banner { display: none !important; }
+#settings-pane { flex: 1; min-height: 0; display: flex; }
+#settings-pane[hidden] { display: none; }
+#settings-pane iframe { flex: 1; width: 100%; height: 100%; border: 0; background: transparent; }
+
+/* Active toggle button: clearly visible. */
+#settings-toggle[aria-pressed="true"] { color: rgb(var(--white-rgb)); background: var(--accent); border-color: var(--accent); }
+
+button.link { border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+.chip { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: rgb(var(--ok-rgb) / .12); color: rgb(var(--ok-rgb)); font-weight: 600; white-space: nowrap; }
+.chip.warn { background: rgb(var(--warn-rgb) / .10); color: rgb(var(--warn-rgb)); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

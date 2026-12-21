@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — shadow DOM</title>
+<h1>Shadow DOM</h1>
+<div id="open-host"></div>
+<div id="closed-host"></div>
+<script>
+  const open = document.querySelector('#open-host').attachShadow({ mode: 'open' });
+  open.innerHTML = '<button id="b">Bouton ouvert</button>';
+  const closed = document.querySelector('#closed-host').attachShadow({ mode: 'closed' });
+  closed.innerHTML = '<button id="b">Bouton fermé</button>';
+</script>
+</html>

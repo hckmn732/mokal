@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Dessin (essai)</title>
+<style>body{margin:0;font:14px system-ui}#bar{height:40px;display:flex;gap:6px;align-items:center;padding:0 8px;background:#eee}#c{display:block;background:#fff;cursor:crosshair}</style></head>
+<body>
+<!-- Test page (phase 24): a drawing area without readable elements. Each stroke
+     (press, drag, release) is kept in window.strokes, in CSS pixels. The "r" key
+     selects the rectangle tool (window.tool), like a drawing app shortcut. -->
+<div id="bar"><button id="rect" type="button">Rectangle</button><button id="pen" type="button">Crayon</button><span id="tool">outil : crayon</span></div>
+<canvas id="c"></canvas>
+<script>
+const c = document.getElementById('c'), g = c.getContext('2d');
+c.width = innerWidth; c.height = innerHeight - 40;
+window.strokes = []; window.tool = 'crayon'; window.clicks = []; window.dbl = 0;
+const setTool = (t) => { window.tool = t; document.getElementById('tool').textContent = 'outil : ' + t; };
+document.getElementById('rect').onclick = () => setTool('rectangle');
+document.getElementById('pen').onclick = () => setTool('crayon');
+addEventListener('keydown', (e) => { if (e.key === 'r') setTool('rectangle'); });
+let cur = null;
+c.addEventListener('pointerdown', (e) => { cur = { tool: window.tool, x1: e.clientX, y1: e.clientY, moves: 0, trusted: e.isTrusted }; });
+addEventListener('pointermove', (e) => { if (cur && e.buttons) cur.moves++; });
+addEventListener('pointerup', (e) => {
+  if (!cur) return;
+  cur.x2 = e.clientX; cur.y2 = e.clientY; window.strokes.push(cur);
+  g.strokeStyle = '#0B6E99'; g.lineWidth = 3;
+  if (cur.tool === 'rectangle') g.strokeRect(cur.x1, cur.y1 - 40, cur.x2 - cur.x1, cur.y2 - cur.y1);
+  else { g.beginPath(); g.moveTo(cur.x1, cur.y1 - 40); g.lineTo(cur.x2, cur.y2 - 40); g.stroke(); }
+  cur = null;
+});
+c.addEventListener('click', (e) => window.clicks.push([e.clientX, e.clientY]));
+c.addEventListener('dblclick', () => window.dbl++);
+</script></body></html>

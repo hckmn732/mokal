@@ -1,0 +1,53 @@
+name: Bug
+description: Mokal did something wrong, or could not do something it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. A security problem? Do not post it here: see SECURITY.md (private report).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you asked Mokal, what it did, and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: On a public page if possible (no page that needs your account).
+      placeholder: |
+        1. Open …
+        2. Ask Mokal "…"
+        3. …
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Mokal (chrome://extensions) and Chrome (chrome://version).
+      placeholder: Mokal 0.1.0, Chrome 159
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options: [Drive, Guide, "Don't know"]
+    validations:
+      required: true
+  - type: input
+    id: brain
+    attributes:
+      label: Brain
+      description: Provider and model (never your key).
+      placeholder: Anthropic, claude-sonnet-5-5
+  - type: textarea
+    id: log
+    attributes:
+      label: Task log
+      description: |
+        Under the task in the panel: Log, then copy or download it. Keys and tokens are masked, but the log can hold text from the page:
+        read it and remove anything personal before you paste it.
+      render: text

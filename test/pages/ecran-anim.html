@@ -1,0 +1,16 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Écran : animations</title>
+<style>body{font:15px system-ui;margin:20px} #box{width:120px;height:80px;background:#2a6;transition:transform var(--d,250ms) linear} #box.on{transform:translateX(360px)} #car{width:60px;height:30px;background:#c33;animation:mv 1s linear infinite} @keyframes mv{from{margin-left:0}to{margin-left:300px}} #res{font-size:28px}</style></head><body>
+<p><button id="a250">Anim 250</button> <button id="a800">Anim 800</button> <button id="load">Charger</button> <button id="carb">Carrousel</button></p>
+<div id="box"></div><div id="res"></div><div id="carw"></div>
+<script>
+const box = document.getElementById('box');
+const anim = (d) => { box.style.setProperty('--d', d + 'ms'); box.classList.toggle('on'); };
+document.getElementById('a250').onclick = () => anim(250);
+document.getElementById('a800').onclick = () => anim(800);
+document.getElementById('load').onclick = () => {
+  const r = document.getElementById('res'); r.textContent = 'Chargement…';
+  let n = 0; const tick = setInterval(() => { r.textContent = 'Chargement' + '.'.repeat(++n % 4); }, 120);
+  setTimeout(() => { clearInterval(tick); r.textContent = 'Résultat : 42 produits'; }, 1500);
+};
+document.getElementById('carb').onclick = () => { document.getElementById('carw').innerHTML = '<div id="car"></div>'; };
+</script></body></html>

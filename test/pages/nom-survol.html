@@ -1,0 +1,5 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Nom : survol</title>
+<style>body{font:15px system-ui;margin:20px} #m{display:inline-block;position:relative} #m .sub{display:none;position:absolute;top:100%;left:0;background:#fff;border:1px solid #ccc;padding:4px} #m:hover .sub{display:block}</style></head><body>
+<div id="m"><button id="top">Fichier</button><div class="sub"><button>Exporter</button></div></div>
+<script>window.clicked = []; document.querySelector('.sub button').onclick = () => window.clicked.push('Exporter');</script>
+</body></html>

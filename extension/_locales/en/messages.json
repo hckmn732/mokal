@@ -1,0 +1,17 @@
+{
+  "extName": {
+    "message": "Mokal"
+  },
+  "extDescription": {
+    "message": "Assistant that helps you read and use the current page."
+  },
+  "cmdMicro": {
+    "message": "Microphone: speak, then send (or wait for silence)"
+  },
+  "cmdStop": {
+    "message": "Stop everything"
+  },
+  "cmdBar": {
+    "message": "Open the Mokal bar in the page"
+  }
+}

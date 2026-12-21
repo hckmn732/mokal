@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — mémoire en boutons</title>
+<style>
+  body { margin: 0; font: 16px system-ui, sans-serif; background: #1b1d22; color: #eee; }
+  #bar { height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 20px; }
+  #board { display: grid; grid-template-columns: 200px 200px; grid-template-rows: 140px 140px; gap: 20px; padding: 20px; width: max-content; }
+  /* Lit = red turns green and back: almost the same luminance (76 against 75). */
+  .tile { border: 0; border-radius: 12px; background: rgb(255, 0, 0); color: transparent; }
+  .tile.on { background: rgb(0, 128, 0); }
+  #start { font-size: 18px; padding: 8px 22px; }
+</style>
+<div id="bar"><button id="start">Démarrer</button><span id="clock">0</span><button id="tick">Horloge</button></div>
+<div id="board">
+  <button class="tile" id="t0" aria-label="Case A">A</button><button class="tile" id="t1" aria-label="Case B">B</button>
+  <button class="tile" id="t2" aria-label="Case C">C</button><button class="tile" id="t3" aria-label="Case D">D</button>
+</div>
+<script>
+  // The sequence, kept for the bench: tile indexes in order.
+  window.SEQ = [1, 3, 0, 2];
+  window.played = [];
+  window.clicked = [];
+  const tiles = [...document.querySelectorAll('.tile')];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function play() {
+    await sleep(500);
+    for (const i of window.SEQ) {
+      tiles[i].classList.add('on');
+      window.played.push(i);
+      await sleep(350);
+      tiles[i].classList.remove('on');
+      await sleep(200);
+    }
+    window.done = true;
+  }
+  document.getElementById('start').addEventListener('click', () => { window.played = []; play(); });
+  tiles.forEach((t, i) => t.addEventListener('click', () => window.clicked.push(i)));
+  // Noise: a clock that changes every 100 ms, and keeps a style attribute moving.
+  document.getElementById('tick').addEventListener('click', () => {
+    const c = document.getElementById('clock');
+    let k = 0;
+    setInterval(() => { c.textContent = String(++k); c.style.opacity = String(0.5 + (k % 5) / 10); }, 100);
+  });
+</script>
+</html>

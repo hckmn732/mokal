@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Vue à la demande (phase 22)</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #fff; color: #123; }
+  body.nuit { background: #10202c; color: #e8f2f6; }
+  main { padding: 24px 32px; }
+  #badge { display: inline-block; width: 120px; height: 40px; line-height: 40px; text-align: center; background: #e9eef1; border-radius: 6px; }
+  #badge.on { background: #c2185b; color: #fff; }
+  #vert { width: 160px; height: 60px; background: #00a000; margin: 12px 0; }
+  button { font: inherit; padding: 6px 12px; margin: 4px 8px 4px 0; }
+  #zone-secret { margin-top: 16px; }
+  input[type=password] { width: 220px; height: 32px; font-size: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Atelier des palmes</h1>
+  <p>Les palmes longues conviennent à l'apnée. Une palme souple fatigue moins ; une palme rigide pousse plus fort.</p>
+  <p>Choisis ta palme selon ta pratique : la palme de randonnée reste la plus polyvalente.</p>
+  <div id="vert"></div>
+  <p>État : <span id="badge">calme</span></p>
+  <button id="petit">Petit changement</button>
+  <button id="grand">Grand changement</button>
+  <button id="montre">Afficher le code</button>
+  <div id="zone-secret" hidden>
+    <label>Code personnel <input type="password" id="code" value="SENTINELLE-CODE-5521" autocomplete="current-password"></label>
+  </div>
+  <p id="compteur">Clics : 0</p>
+</main>
+<script>
+  let clics = 0;
+  const count = () => { clics++; document.getElementById('compteur').textContent = `Clics : ${clics}`; };
+  document.getElementById('petit').onclick = () => { count(); const b = document.getElementById('badge'); b.classList.toggle('on'); b.textContent = b.classList.contains('on') ? 'alerte' : 'calme'; };
+  document.getElementById('grand').onclick = () => { count(); document.body.classList.toggle('nuit'); };
+  document.getElementById('montre').onclick = () => { count(); document.getElementById('zone-secret').hidden = false; };
+</script>
+</body>
+</html>

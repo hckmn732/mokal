@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mokal — page du Guide</title>
+<style>
+  html, body { margin: 0; background: #fff; font: 15px system-ui, sans-serif; }
+  body { height: 2400px; position: relative; }
+  #coin-hg { position: absolute; left: 2px; top: 2px; }
+  #coin-bd { position: fixed; right: 2px; bottom: 2px; }
+  #centre { position: absolute; left: 45%; top: 300px; padding: 10px 24px; }
+  #verte { position: absolute; left: 60px; top: 120px; width: 300px; height: 200px; background: rgb(0,160,0); border: 0; color: #fff; }
+  form { position: absolute; left: 420px; top: 120px; display: grid; gap: 8px; width: 260px; }
+  #loin { position: absolute; left: 100px; top: 1500px; }
+  iframe { position: absolute; left: 60px; top: 420px; width: 320px; height: 120px; border: 4px solid #999; }
+  #fenetre { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; border: 0; background: rgba(255,255,255,.98); }
+</style>
+</head>
+<body>
+  <button id="coin-hg">Coin haut gauche</button>
+  <button id="centre">Bouton du centre</button>
+  <button id="verte">Zone verte</button>
+  <form id="f" action="/pages/guide.html" method="post" onsubmit="event.preventDefault(); window.__submits++;">
+    <label>Nom <input id="nom" name="nom"></label>
+    <label>Pays <select id="pays"><option value="fr">France</option><option value="be">Belgique</option></select></label>
+    <a id="lien" href="/pages/index.html">Voir l'aide</a>
+    <button id="envoi" type="submit">Envoyer la demande</button>
+  </form>
+  <iframe src="/pages/guide-frame.html" title="cadre du guide"></iframe>
+  <button id="loin">Bouton plus bas</button>
+  <button id="coin-bd">Coin bas droit</button>
+  <dialog id="fenetre"><p>Fenêtre de la page</p></dialog>
+<script>
+  // Test oracle: everything the page receives (real or fabricated).
+  window.__submits = 0;
+  window.__events = [];
+  for (const t of ['click', 'input', 'change', 'keydown', 'pointerdown', 'focusin']) {
+    document.addEventListener(t, (e) => {
+      if (e.target === document.documentElement || e.target?.tagName === 'MOKAL-CALQUE') return;
+      window.__events.push({ type: t, target: e.target.id || e.target.tagName, trusted: e.isTrusted });
+    }, true);
+  }
+</script>
+</body>
+</html>

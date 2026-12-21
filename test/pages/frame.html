@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — iframes</title>
+<h1>Iframes</h1>
+<p>Une iframe de même origine, une d'une autre origine (paramètre <code>?other=</code>, par défaut http://127.0.0.2:8790).</p>
+<iframe id="same" src="inner.html" width="300" height="80"></iframe>
+<iframe id="other" width="300" height="80"></iframe>
+<script>
+  const other = new URLSearchParams(location.search).get('other') ?? 'http://127.0.0.2:8790';
+  document.querySelector('#other').src = `${other}/pages/inner.html`;
+</script>
+</html>

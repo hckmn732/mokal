@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Vitesse — formulaire</title>
+<h1>Inscription à la lettre</h1>
+<label>Nom <input id="nom"></label>
+<label>Ville <input id="ville"></label>
+<button type="button" id="ok">Valider</button>
+<p id="out"></p>
+<script>
+  document.querySelector('#ok').addEventListener('click', () => {
+    document.querySelector('#out').textContent = 'Merci ' + document.querySelector('#nom').value + ' de ' + document.querySelector('#ville').value + '.';
+  });
+</script>
+</html>

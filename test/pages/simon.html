@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — jeu de mémoire</title>
+<style>
+  body { margin: 0; font: 16px system-ui, sans-serif; background: #1b1d22; color: #eee; }
+  #bar { height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 20px; }
+  #board { display: grid; grid-template-columns: 220px 220px; grid-template-rows: 160px 160px; gap: 24px; padding: 20px; width: max-content; }
+  .tile { border-radius: 14px; opacity: .25; }
+  .tile.on { opacity: 1; }
+  #t0 { background: #2ecc40; } #t1 { background: #ff4136; } #t2 { background: #ffdc00; } #t3 { background: #0074d9; }
+  #spin { width: 40px; height: 40px; background: #ff851b; border-radius: 50%; position: absolute; left: 560px; top: 120px; display: none; }
+  #start { font-size: 18px; padding: 8px 22px; }
+</style>
+<div id="bar"><button id="start">Start</button><span id="level">Niveau 0</span><button id="spinner">Animer</button></div>
+<div id="board"><div class="tile" id="t0"></div><div class="tile" id="t1"></div><div class="tile" id="t2"></div><div class="tile" id="t3"></div></div>
+<div id="spin"></div>
+<script>
+  // The sequence the page lights, kept for the bench: tile indexes in order.
+  window.SEQ = [2, 0, 3, 1];
+  window.played = [];
+  const tiles = [...document.querySelectorAll('.tile')];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function play() {
+    document.getElementById('level').textContent = 'Niveau 1';
+    await sleep(600);
+    for (const i of window.SEQ) {
+      tiles[i].classList.add('on');
+      window.played.push({ i, at: performance.now() });
+      await sleep(400);
+      tiles[i].classList.remove('on');
+      await sleep(200);
+    }
+    window.done = true;
+  }
+  // Like many games, Start acts on the press and goes away at once: no "click" reaches it.
+  document.getElementById('start').addEventListener('pointerdown', (e) => { window.pressAt = performance.now(); e.currentTarget.remove(); play(); });
+  // A shape that never stops moving (screen that never settles).
+  document.getElementById('spinner').addEventListener('click', () => {
+    const s = document.getElementById('spin');
+    s.style.display = 'block';
+    let x = 0;
+    const f = () => { x = (x + 6) % 300; s.style.transform = `translateX(${x}px)`; requestAnimationFrame(f); };
+    requestAnimationFrame(f);
+  });
+  // Tile centers in page coordinates (for the bench).
+  window.centers = () => tiles.map((t) => { const r = t.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.left, t: r.top, r: r.right, b: r.bottom }; });
+</script>
+</html>

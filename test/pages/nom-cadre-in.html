@@ -1,0 +1,7 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>cadre</title></head><body style="margin:6px">
+<button id="b"></button>
+<script>
+const label = new URLSearchParams(location.search).get('label') ?? 'Cible';
+const b = document.getElementById('b'); b.textContent = label;
+b.onclick = () => parent.postMessage({ clicked: label }, '*');
+</script></body></html>

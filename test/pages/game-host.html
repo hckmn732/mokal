@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — jeu dans un cadre</title>
+<style>
+  body { margin: 0; font: 16px system-ui, sans-serif; background: #f4f6f8; }
+  #bar { height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 20px; }
+  iframe { position: absolute; left: 40px; top: 90px; width: 560px; height: 320px; border: 0; }
+</style>
+<!-- Like a game portal: the game runs in a frame of another origin (127.0.0.2). -->
+<div id="bar">
+  <form id="pay" onsubmit="window.paid = true; return false;"><button id="payer" type="submit">Payer</button></form>
+</div>
+<iframe id="game" title="jeu"></iframe>
+<script>
+  window.paid = false;
+  window.frameLog = [];
+  // ?g=runner-frame.html: another game in the same frame (default: the one that only reports).
+  const game = new URLSearchParams(location.search).get('g') ?? 'game-frame.html';
+  document.getElementById('game').src = `http://127.0.0.2:${location.port}/pages/${game}`;
+  // ?anon=1: a frame with no name, as on a real game portal.
+  if (new URLSearchParams(location.search).has('anon')) document.getElementById('game').removeAttribute('title');
+  window.runner = (what, count, opts) => document.getElementById('game').contentWindow.postMessage({ runner: what, count, opts }, '*');
+  window.addEventListener('message', (e) => { if (e.data?.gameFrame) window.frameLog.push(e.data); });
+  window.gameRect = () => { const r = document.getElementById('game').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; };
+</script>
+</html>

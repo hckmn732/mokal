@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Nom : menu</title>
+<style>body{font:15px system-ui;margin:20px} #menu,#sub{margin:8px 0;display:flex;gap:6px} button{padding:6px 10px}</style></head><body>
+<a href="#histoire">Depuis 2019, notre histoire</a>
+<p><button id="open">Ajouter un filtre</button> <button id="cancel">Annuler</button></p>
+<div id="menu"></div><div id="sub"></div>
+<p id="state">aucun</p>
+<script>
+window.clicked = [];
+const log = (w) => { window.clicked.push(w); document.getElementById('state').textContent = w; };
+document.querySelector('a').addEventListener('click', (e) => { e.preventDefault(); log('leurre'); });
+document.getElementById('cancel').onclick = () => log('Annuler');
+document.getElementById('open').onclick = () => {
+  log('Ajouter un filtre');
+  setTimeout(() => {
+    const m = document.getElementById('menu');
+    m.innerHTML = '<button>Date de création</button><button>Date de mise à jour</button><button>Depuis</button><button>Option A</button>';
+    for (const b of m.querySelectorAll('button')) b.onclick = () => {
+      log(b.textContent);
+      setTimeout(() => {
+        const s = document.getElementById('sub');
+        s.innerHTML = '<button>Égal à</button><button>Avant le</button>';
+        for (const c of s.querySelectorAll('button')) c.onclick = () => log(c.textContent);
+      }, 300);
+    };
+  }, 300);
+};
+</script></body></html>

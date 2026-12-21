@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — formulaire</title>
+<h1>Formulaire de test</h1>
+<p>Les valeurs du mot de passe et de la carte sont des sentinelles : elles ne doivent apparaître dans aucune donnée envoyée par l'extension.</p>
+<form id="f" onsubmit="event.preventDefault(); document.querySelector('#out').textContent = 'Envoyé : ' + document.querySelector('#name').value;">
+  <label>Nom <input id="name" name="name" autocomplete="off"></label><br>
+  <label>Mot de passe <input id="pw" type="password" name="pw"></label><br>
+  <label>Carte <input id="cc" name="cc" autocomplete="cc-number"></label><br>
+  <button id="send">Envoyer</button>
+</form>
+<p id="out"></p>
+<script>
+  document.querySelector('#pw').value = 'SENTINELLE-MOT-DE-PASSE-7f3a';
+  document.querySelector('#cc').value = 'SENTINELLE-CARTE-4242';
+</script>
+</html>

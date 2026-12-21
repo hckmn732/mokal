@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — vrai clic exigé</title>
+<style>body { font: 15px sans-serif; margin: 16px; }</style>
+<h1>Ce site n'écoute que les vrais clics</h1>
+<button id="show">Afficher le détail</button>
+<p id="detail"></p>
+<script>
+  window.__ignored = 0;
+  document.querySelector('#show').addEventListener('click', (e) => {
+    if (!e.isTrusted) { window.__ignored++; return; } // scripted click: silently ignored
+    document.querySelector('#detail').textContent = 'Détail affiché.';
+  });
+</script>
+</html>

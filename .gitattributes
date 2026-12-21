@@ -1,0 +1,6 @@
+# LF line endings everywhere: the test builds and pack.mjs's checks compare exact text.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.woff2 binary
+*.ps1 text eol=crlf

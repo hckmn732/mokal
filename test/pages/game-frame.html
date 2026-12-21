@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Jeu</title>
+<style>html, body { margin: 0; height: 100%; background: #20242c; }</style>
+<body>
+<script>
+  // Tells the host page every real press and key received here (the bench reads it there).
+  const tell = (e) => parent.postMessage({ gameFrame: true, type: e.type, key: e.key, trusted: e.isTrusted }, '*');
+  window.addEventListener('pointerdown', tell, true);
+  window.addEventListener('keydown', tell, true);
+</script>
+</body>
+</html>

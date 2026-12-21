@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="settings.pageTitle">Mokal — Settings</title>
+  <link rel="icon" href="../icons/icon-32.png">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body data-view="settings">
+  <!-- Settings as in the validated mockup: one screen at a
+       time, a header "‹ Discussion / Settings", white rounded groups. In the panel (?embed=1)
+       and in a tab, the same screens. -->
+  <div id="all-off" class="all-off" role="note" hidden></div>
+  <main class="settings-wrap">
+    <p id="save-error" class="error-banner" role="alert" hidden></p>
+
+    <div class="screens">
+      <!-- HOME -->
+      <section class="screen" data-screen="home" id="scr-home" aria-labelledby="home-title">
+        <header class="scr-head">
+          <a id="back-discussion" class="scr-back" href="app.html" data-close aria-label="Back to the Discussion" data-i18n-aria-label="settings.backToChat"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <div class="scr-ttl"><a class="scr-crumb" href="app.html" data-close data-i18n="settings.crumbChat">Discussion</a><h2 id="home-title" data-i18n="settings.title">Settings</h2></div>
+          <span id="save-status" class="save-pill" role="status" aria-live="polite" data-state="ok">Saved</span><!-- i18n-exempt: written by settings.js, in the current language -->
+        </header>
+        <p class="lead" data-i18n="settings.homeLead">Changes are saved automatically.</p>
+
+        <h3 class="sgroup-title" data-i18n="settings.grpServices">Services</h3>
+        <div class="group">
+          <ul id="keyring" class="keyring"></ul>
+          <span id="v-services" hidden></span>
+          <button id="brain-connect-open" type="button" class="row tap add"><span class="plus" aria-hidden="true">+</span><span class="grow" data-i18n="settings.addService">Add a service</span></button>
+        </div>
+        <p class="hint" data-i18n="settings.servicesHint">One key per service, tested before it is kept. It serves wherever that service can help.</p>
+
+        <h3 class="sgroup-title">Mokal</h3><!-- i18n-exempt: product name -->
+        <div class="group">
+          <button type="button" class="row tap" data-go="brain"><span class="grow t" data-i18n="settings.secBrain">Brain</span><span class="v" id="v-brain"></span><span class="chev" aria-hidden="true">›</span></button>
+          <button type="button" class="row tap" data-go="voice"><span class="grow t" data-i18n="settings.secVoice">Voice</span><span class="v" id="v-voice"></span><span class="chev" aria-hidden="true">›</span></button>
+          <div class="row" id="mode-box">
+            <span class="grow t" id="mode-label" data-i18n="settings.modeShort">Mode</span>
+            <div id="mode-choice" class="seg" role="radiogroup" aria-labelledby="mode-label">
+              <label><input type="radio" name="mode" value="guide"><span>Guide</span></label>
+              <label id="mode-drive"><input type="radio" name="mode" value="drive"><span>Drive</span></label>
+            </div>
+          </div>
+        </div>
+        <p id="mode-note" class="hint"></p>
+        <div id="mode-consent" class="group consent-box" hidden>
+          <div class="row"><span class="grow t" data-i18n="panel.driveConsentTitle">Consent for Drive</span></div>
+          <ul id="mode-terms" class="plain note-list"></ul>
+          <div class="actions">
+            <button id="mode-drive-no" type="button" class="btn ghost" data-i18n="panel.notNow">Not now</button>
+            <button id="mode-drive-yes" type="button" class="btn primary" data-i18n="panel.driveYes">I accept Drive</button>
+          </div>
+        </div>
+        <div id="drive-box">
+          <ul id="drive-terms" class="plain note-list" hidden></ul>
+          <p id="drive-state" class="hint drive-state" hidden><span></span> <button id="drive-revoke" type="button" class="lnk" data-i18n="settings.driveRevoke">Withdraw Drive consent</button></p>
+        </div>
+
+        <h3 class="sgroup-title" data-i18n="settings.secSafety">Safety</h3>
+        <div class="group">
+          <label class="row" for="judge-on">
+            <span class="grow"><span class="t"><span data-i18n="settings.judgeRow">Security judge</span> <span class="tag exp" data-i18n="settings.experimental">experimental</span></span><span class="s" data-i18n="settings.judgeRowSub">A second opinion before sensitive actions</span></span>
+            <input id="judge-on" class="sw" type="checkbox" form="judge-form">
+          </label>
+          <div class="fold" id="judge-fold"><div>
+            <button type="button" class="row tap" data-go="judge"><span class="grow t" data-i18n="settings.judgeShort">Judge</span><span class="v" id="v-judge"></span><span class="chev" aria-hidden="true">›</span></button>
+            <label class="row" for="judge-refuse">
+              <span class="grow"><span class="t" data-i18n="settings.judgeRefuseRow">Refuse a page instruction on its own</span><span class="s" data-i18n="settings.judgeRefuseSub">Otherwise, it asks you to confirm</span></span>
+              <input id="judge-refuse" class="sw" type="checkbox" form="judge-form">
+            </label>
+          </div></div>
+          <button type="button" class="row tap" data-go="guards"><span class="grow t" data-i18n="settings.rowGuards">Guardrails</span><span class="v" id="v-guards"></span><span class="chev" aria-hidden="true">›</span></button>
+        </div>
+
+        <h3 class="sgroup-title" data-i18n="settings.grpGeneral">General</h3>
+        <div class="group">
+          <div class="row" id="lang-field">
+            <span class="grow t" id="lang-label" data-i18n="settings.langShort">Language</span>
+            <select id="lang" class="seg-src" aria-labelledby="lang-label">
+              <option value="auto" data-i18n="settings.langAutoShort">Auto</option>
+              <option value="fr">FR</option><!-- i18n-exempt: language code -->
+              <option value="en">EN</option><!-- i18n-exempt: language code -->
+            </select>
+          </div>
+          <label class="row" for="scope-group">
+            <span class="grow"><span class="t" data-i18n="settings.scopeRow">Only in the Mokal tab group</span><span class="s" data-i18n="settings.scopeSub">Mokal reads and acts nowhere else.</span></span>
+            <input id="scope-group" class="sw" type="checkbox">
+          </label>
+          <label class="row" for="pill-everywhere" id="pill-row">
+            <span class="grow"><span class="t" data-i18n="settings.pillRow">Pill on every page</span><span class="s" data-i18n="settings.pillSub">Panel closed. Sites can see it.</span></span>
+            <input id="pill-everywhere" class="sw" type="checkbox">
+          </label>
+          <button type="button" class="row tap" data-go="data"><span class="grow t" data-i18n="settings.secData">My data</span><span class="v" data-i18n="settings.dataValue">Notes, history</span><span class="chev" aria-hidden="true">›</span></button>
+        </div>
+        <div class="group danger-zone">
+          <button id="erase-all" type="button" class="row tap"><span class="grow t danger" data-i18n="settings.eraseAllDots">Erase everything…</span></button>
+          <button id="reset-settings" type="button" class="row tap" title="Keeps your keys, notes and history." data-i18n-title="settings.resetSub"><span class="grow t" data-i18n="settings.resetSettings">Put back the original settings</span></button>
+        </div>
+
+        <p class="sfoot"><button type="button" class="lnk foot-link" data-go="dev"><span id="v-version"></span> · <span data-i18n="settings.secDev">For developers</span> ›</button></p>
+      </section>
+
+      <!-- SERVICES (one row per key, forget) -->
+      <section class="screen" data-screen="services" id="scr-services" aria-labelledby="services-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="Settings" data-i18n-aria-label="settings.title"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.title">Settings</span><h2 id="services-title" data-i18n="settings.grpServices">Services</h2></div>
+        </header>
+        <p class="lead" data-i18n="settings.servicesHint">One key per service, tested before it is kept. It serves wherever that service can help.</p>
+        <ul id="svc-keyring" class="group keyring detail"></ul>
+        <div class="group"><button type="button" class="row tap add" data-add-service><span class="plus" aria-hidden="true">+</span><span class="grow" data-i18n="settings.addService">Add a service</span></button></div>
+        <ul id="voice-keyring" class="keyring" hidden></ul>
+        <div class="group">
+          <label class="row" for="key-keep"><span class="grow t" data-i18n="settings.keyKeep">Remember the key on this computer (encrypted): you won't have to paste it again</span><input id="key-keep" class="sw" type="checkbox" checked></label>
+        </div>
+        <p class="hint" data-i18n="settings.keyOptionHint">This choice applies to the next key added.</p>
+      </section>
+
+      <!-- BRAIN -->
+      <section class="screen" data-screen="brain" id="scr-brain" aria-labelledby="brain-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="Settings" data-i18n-aria-label="settings.title"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.title">Settings</span><h2 id="brain-title" data-i18n="settings.secBrain">Brain</h2></div>
+        </header>
+        <p class="lead" data-i18n="settings.brainLead">The model that reads the page and decides the actions.</p>
+        <div id="brain-picker" class="picker inline"></div>
+        <div class="group add-group"><button type="button" class="row tap add" data-add-service><span class="plus" aria-hidden="true">+</span><span class="grow" data-i18n="settings.addService">Add a service</span></button></div>
+
+        <h3 class="sgroup-title" data-i18n="settings.fineTitle">Fine-tuning</h3>
+        <form id="settings-form" autocomplete="off">
+          <div hidden>
+            <select id="provider"></select>
+            <input id="a-model"><input id="a-url">
+            <input id="o-model"><input id="o-url">
+          </div>
+          <details class="adv group">
+            <summary class="row tap"><span class="grow t muted" data-i18n="settings.advanced">Advanced</span><span class="chev" aria-hidden="true">›</span></summary>
+            <div class="row field" id="effort-field">
+              <label class="grow t" for="a-effort" data-i18n="settings.effortClaude">Thinking effort (Claude)</label>
+              <select id="a-effort"></select>
+            </div>
+            <div class="row field" id="ds-effort-field">
+              <label class="grow t" for="ds-effort" data-i18n="settings.deepseekEffort">Thinking effort (DeepSeek)</label>
+              <select id="ds-effort">
+                <option value="none" data-i18n="settings.deepseekEffortNone">none: no thinking, fastest</option>
+                <option value="low">low</option>
+                <option value="high" data-i18n="settings.deepseekEffortHigh">high (default)</option>
+                <option value="max" data-i18n="settings.deepseekEffortMax">max: most thorough, slowest</option>
+              </select>
+            </div>
+            <label class="row" id="o-images-field" for="o-images"><span class="grow t" data-i18n="settings.openaiImages">This model can see images</span><input id="o-images" class="sw" type="checkbox"></label>
+            <div class="row field">
+              <label class="grow t" for="image-size" data-i18n="settings.imageSizeShort">Image size</label>
+              <select id="image-size" class="seg-src">
+                <option value="econome" data-i18n="settings.imageEconomeShort">Thrifty</option>
+                <option value="standard" data-i18n="settings.imageStandardShort">Standard</option>
+              </select>
+            </div>
+            <div class="row field">
+              <label class="grow t" for="max-turns" data-i18n="settings.turnsShort">Turns at most</label>
+              <input id="max-turns" class="num" type="number" min="20" max="200" step="1" value="60">
+            </div>
+            <div class="row field">
+              <label class="grow t" for="spend-alert"><span data-i18n="settings.rowSpend">Spending alert</span><span class="s" data-i18n="settings.spendSub">Per task, in tokens at full price (0: never)</span></label>
+              <input id="spend-alert" class="num wide" type="number" min="0" max="10000000" step="1000" value="200000">
+            </div>
+            <label class="row" for="ant-read"><span class="grow"><span class="t" data-i18n="settings.anticipReadRow">Read the page in advance</span><span class="s" data-i18n="settings.anticipReadSub">As soon as you click in the request box or press the microphone, Mokal reads the page (on your computer, nothing is sent): the first answer comes sooner.</span></span><input id="ant-read" class="sw" type="checkbox"></label>
+            <label class="row" for="ant-warm"><span class="grow"><span class="t" data-i18n="settings.anticipWarmRow">Prepare the brain's cache</span><span class="s" data-i18n="settings.anticipWarmSub">When you click in the box, Mokal sends its instructions and your notes to Claude in advance (a short request, billed even if you do not ask anything): the first answer comes a little sooner.</span></span><input id="ant-warm" class="sw" type="checkbox"></label>
+            <label class="row" for="ant-think"><span class="grow"><span class="t" data-i18n="settings.anticipThinkRow">Think while you type</span><span class="s" data-i18n="settings.anticipThinkSub">When you pause typing, Mokal sends your text so far and the page reading to the brain; its answer is kept only if you submit exactly that text, and nothing is done on the page before you submit. An answer thrown away is still paid (shown in the log).</span></span><input id="ant-think" class="sw" type="checkbox"></label>
+            <div class="row field">
+              <label class="grow t" for="fps" data-i18n="settings.fpsShortLabel">Frames per second</label>
+              <select id="fps">
+                <option value="120" data-i18n="settings.fps120">120: only if the screen runs at 120 Hz or more (otherwise Chrome stops at the screen's rate, often 60)</option>
+                <option value="60">60</option>
+                <option value="30" data-i18n="settings.fps30">30 (default)</option>
+                <option value="15">15</option>
+                <option value="5" data-i18n="settings.fps5">5: lightest for the computer</option>
+              </select>
+            </div>
+          </details>
+        </form>
+      </section>
+
+      <!-- VOICE -->
+      <section class="screen" data-screen="voice" id="scr-voice" aria-labelledby="voice-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="Settings" data-i18n-aria-label="settings.title"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.title">Settings</span><h2 id="voice-title" data-i18n="settings.secVoice">Voice</h2></div>
+        </header>
+        <form id="voice-form" autocomplete="off">
+          <h3 class="sgroup-title" data-i18n="settings.sttPick">Dictation</h3>
+          <div id="stt-picker" class="picker inline flat"></div>
+          <p id="stt-browser-warn" class="hint" hidden data-i18n="settings.sttBrowserWarn">With the browser's recognition, your voice goes to the service the browser chose (Google for Chrome): Mokal chooses neither the service nor what it does with it. In Brave, it may be missing.</p>
+          <div hidden><select id="stt"></select><input id="stt-url"><input id="stt-model"></div>
+          <!-- Audit Dec 20 2026: connecting dictation sits under Dictation, not under Live. -->
+          <div class="group add-group">
+            <button id="stt-connect-open" type="button" class="row tap add"><span class="plus" aria-hidden="true">+</span><span class="grow" data-i18n="settings.connect.sttConnect">Connect dictation</span></button>
+          </div>
+        </form>
+
+        <form id="live-common" autocomplete="off">
+          <h3 class="sgroup-title" data-i18n="settings.liveShort">Conversation (Live)</h3>
+          <div id="live-picker" class="picker inline flat"></div>
+          <div class="group add-group">
+            <button id="live-connect-open" type="button" class="row tap add"><span class="plus" aria-hidden="true">+</span><span class="grow" data-i18n="settings.connect.liveConnect">Connect Live</span></button>
+          </div>
+          <div hidden><select id="live-provider"></select></div>
+          <div id="live-voice-box">
+            <h3 class="sgroup-title" data-i18n="settings.liveVoicePick">Live voice</h3>
+            <div class="group"><div id="live-voices" class="voices" role="radiogroup" aria-label="Live voice" data-i18n-aria-label="settings.liveVoicePick"></div></div>
+          </div>
+        </form>
+
+        <h3 class="sgroup-title" data-i18n="settings.voiceReply">Spoken replies</h3>
+        <div class="group">
+          <div class="row"><select id="voice-reply" class="seg-src wide-seg" form="voice-form" aria-label="Spoken replies" data-i18n-aria-label="settings.voiceReply"></select></div>
+          <div class="row field stack">
+            <label class="grow t" for="voice-name"><span data-i18n="settings.voiceNamePick">Voice of spoken replies</span><span class="s" data-i18n="settings.voiceNameHint">a voice of this computer: the text does not leave it</span></label>
+            <select id="voice-name" form="voice-form"></select>
+            <button id="voice-play" type="button" class="play" title="Listen" data-i18n-title="settings.listen">▶</button><!-- i18n-exempt: symbol -->
+          </div>
+          <label class="row" for="ecoute-on"><span class="grow"><span class="t" data-i18n="settings.ecouteRow">Listen to the tab's sound</span><span class="s" data-i18n="settings.ecouteOn">Listening (trial, always on in continuous view): Mokal hears the tab's sound (played back for you), transcribes it, spots screen changes and reads subtitles and announced areas; the brain gets a text log every turn. Transcription: locally if Chrome already has the language, otherwise through the service in the Voice section (the sound goes to it).</span></span><input id="ecoute-on" class="sw" type="checkbox"></label>
+          <div class="row">
+            <span id="mic-state" class="grow s"></span>
+            <button id="mic-page" type="button" class="btn ghost" data-i18n="settings.micPage" data-i18n-title="settings.micPageHint" title="Opens a Mokal page that asks for microphone access">Allow the microphone</button>
+          </div>
+        </div>
+
+        <h3 class="sgroup-title" data-i18n="settings.fineTitle">Fine-tuning</h3>
+        <details class="adv group">
+          <summary class="row tap"><span class="grow t muted" data-i18n="settings.advanced">Advanced</span><span class="chev" aria-hidden="true">›</span></summary>
+          <div class="row field">
+            <label class="grow t" for="live-cap"><span data-i18n="settings.liveCapShort">Daily spending cap ($)</span><span id="live-spent" class="s"></span></label>
+            <input id="live-cap" class="num" form="live-common" type="number" min="0" max="100" step="0.5">
+          </div>
+          <div class="row field">
+            <label class="grow t" for="live-silence" data-i18n="settings.liveSilenceShort">Stop after silence (s)</label>
+            <input id="live-silence" class="num" form="live-common" type="number" min="30" max="600" step="10">
+          </div>
+          <div class="row field">
+            <label class="grow t" for="voice-lang" data-i18n="settings.voiceLangShort">Dictation language (fr, en, fr-CA…)</label>
+            <input id="voice-lang" class="num wide" form="voice-form" autocomplete="off" spellcheck="false">
+          </div>
+          <div id="gemini-adv">
+            <div class="row field">
+              <label class="grow t" for="gemini-voice" data-i18n="settings.liveGeminiVoice">Gemini voice</label>
+              <input id="gemini-voice" class="num wide" form="live-common" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="row field">
+              <label class="grow t" for="gemini-thinking" data-i18n="settings.liveThinking">Gemini thinking</label>
+              <select id="gemini-thinking" form="live-common"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select><!-- i18n-exempt: API values -->
+            </div>
+            <label class="row" for="gemini-vision"><span class="grow t" data-i18n="settings.liveVision">Vision: Gemini sees the tab (1 image per second, secret fields blacked out, cut on sensitive pages)</span><input id="gemini-vision" class="sw" form="live-common" type="checkbox"></label>
+            <label class="row" for="gemini-search"><span class="grow t" data-i18n="settings.liveSearch">Gemini may search Google (5,000 free searches a month, then $14 per 1,000)</span><input id="gemini-search" class="sw" form="live-common" type="checkbox"></label>
+            <p class="row s" data-i18n="settings.liveGeminiFree">Google's free tier: 5 sessions a day, and your data may be used by Google. With Gemini, keep the "confirmations" guardrail on: a page read or seen may try to make the voice act.</p>
+          </div>
+          <div class="row field" id="fish-voice-field">
+            <label class="grow t" for="fish-voice" data-i18n="settings.liveFishVoice">Fish voice (32-character id, empty = default voice)</label>
+            <input id="fish-voice" class="num wide" form="live-common" autocomplete="off" spellcheck="false">
+          </div>
+          <div hidden>
+            <select id="live-voice" form="live-common"></select><input id="live-url" form="live-common"><input id="live-model" form="live-common">
+            <input id="gemini-url" form="live-common"><input id="gemini-model" form="live-common">
+            <input id="fish-url" form="live-common"><input id="fish-model" form="live-common">
+          </div>
+          <!-- Dec 20 2026: voice keys are set with "Connect dictation / Live" above (tested first). -->
+          <div class="subbox" hidden>
+            <p class="hint" data-i18n="settings.voiceOwnKeysHint">One key per service: the OpenAI key serves the brain, dictation and Live at OpenAI. Another address has its own key.</p>
+            <div id="stt-key-form" class="own-key">
+              <p id="stt-key-state" class="state-line"></p>
+              <div class="key-add">
+                <input id="stt-key" type="password" autocomplete="off" spellcheck="false" placeholder="Key of the dictation service" data-i18n-placeholder="settings.sttKeyPlaceholder">
+                <button id="stt-key-save" type="button" data-i18n="settings.keyAdd">Add</button>
+                <button id="stt-key-forget" type="button" data-i18n="settings.forgetShort">Forget</button>
+              </div>
+            </div>
+            <div id="live-key-form" class="own-key">
+              <p id="live-key-state" class="state-line"></p>
+              <div class="key-add">
+                <input id="live-key" type="password" autocomplete="off" spellcheck="false" placeholder="Key of the OpenAI Live service" data-i18n-placeholder="settings.liveKeyPlaceholder">
+                <button id="live-key-save" type="button" data-i18n="settings.keyAdd">Add</button>
+                <button id="live-key-forget" type="button" data-i18n="settings.forgetShort">Forget</button>
+              </div>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- JUDGE -->
+      <section class="screen" data-screen="judge" id="scr-judge" aria-labelledby="judge-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="Settings" data-i18n-aria-label="settings.title"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.title">Settings</span><h2 id="judge-title" data-i18n="settings.judgeShort">Judge</h2></div>
+        </header>
+        <p class="lead" data-i18n="settings.judgeLead">A service other than the brain makes different mistakes: its opinion is safer.</p>
+        <div id="judge-list" class="picker inline judge-list"></div>
+        <form id="judge-form" autocomplete="off">
+          <div hidden><select id="judge-slot" aria-label="Judge&#x27;s service" data-i18n-aria-label="settings.judgeService"></select><input id="judge-model" aria-label="Judge&#x27;s model (empty: known light model)" data-i18n-aria-label="settings.judgeModel"></div>
+          <h3 class="sgroup-title" data-i18n="settings.fineTitle">Fine-tuning</h3>
+          <div class="group">
+            <label class="row" for="judge-observe"><span class="grow"><span class="t" data-i18n="settings.judgeObserve">Observation only: the judge answers, the log notes it, nothing changes</span><span class="s" data-i18n="settings.judgeObserveSub">The judge gives its opinion in the log, without blocking anything.</span></span><input id="judge-observe" class="sw" type="checkbox"></label>
+          </div>
+          <p id="judge-line" class="hint state-line" role="status" aria-live="polite"></p>
+          <button id="judge-consent" type="button" class="btn primary" hidden data-i18n="settings.judgeGiveConsent">Give consent</button>
+          <p class="hint" data-i18n="settings.judgeHint">Before some actions the rules let through (first visit to another site, first typing on a site reached during the task, keyboard shortcut, task with an attachment or a hidden instruction), a small model checks that the action serves your request. It can only ask for your confirmation, never let through what the rules hold back. It receives neither the page's text, nor its images, nor your attachments. Experimental: its bench with a real model has not run yet.</p>
+        </form>
+      </section>
+
+      <!-- GUARDS -->
+      <section class="screen" data-screen="guards" id="scr-guards" aria-labelledby="guards-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="Settings" data-i18n-aria-label="settings.title"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.title">Settings</span><h2 id="guards-title" data-i18n="settings.rowGuards">Guardrails</h2></div>
+        </header>
+        <p class="lead" data-i18n="settings.guardsLead">What Mokal checks before acting.</p>
+        <div id="guards-list" class="group guards-list"></div>
+        <p id="guards-summary" class="hint state-line"></p>
+        <p class="hint" data-i18n="settings.guardsAlways">Always on, whatever happens: Stop and Escape twice, encrypted key, pause on CAPTCHA, "hidden instruction" shield, files only from the folder you chose.</p>
+      </section>
+
+      <!-- MY DATA -->
+      <section class="screen" data-screen="data" id="scr-data" aria-labelledby="data-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="Settings" data-i18n-aria-label="settings.title"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.title">Settings</span><h2 id="data-title" data-i18n="settings.secData">My data</h2></div>
+        </header>
+        <div class="group">
+          <button type="button" class="row tap" data-go="notes"><span class="grow t" data-i18n="settings.notesRow">Mokal notes</span><span class="v" id="v-notes"></span><span class="chev" aria-hidden="true">›</span></button>
+          <button type="button" class="row tap" data-go="history"><span class="grow t" data-i18n="settings.historyTitle">History</span><span class="v" id="v-history" data-i18n="settings.history30">30 days</span><span class="chev" aria-hidden="true">›</span></button>
+          <button type="button" class="row tap" data-go="routines"><span class="grow t" data-i18n="settings.routinesTitle">Routines</span><span class="v" id="v-routines"></span><span class="chev" aria-hidden="true">›</span></button>
+          <button type="button" class="row tap" data-go="sites"><span class="grow t" data-i18n="settings.rowSites">Restricted sites</span><span class="v" id="v-sites"></span><span class="chev" aria-hidden="true">›</span></button>
+          <button type="button" class="row tap" data-go="consents"><span class="grow t" data-i18n="settings.rowConsents">Consents</span><span class="v" id="v-consents"></span><span class="chev" aria-hidden="true">›</span></button>
+          <button type="button" class="row tap" data-go="files"><span class="grow t" data-i18n="settings.filesTitle">Files</span><span class="v" id="v-files"></span><span class="chev" aria-hidden="true">›</span></button>
+        </div>
+      </section>
+
+      <section class="screen" data-screen="history" id="scr-history" aria-labelledby="history-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="My data" data-i18n-aria-label="settings.secData"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.secData">My data</span><h2 id="history-title" data-i18n="settings.historyTitle">History</h2></div>
+        </header>
+        <p class="lead" data-i18n="settings.historyHint">Kept in Chrome only: your requests, the model's "say" replies and the lines it wrote (typed text included), never the text of pages or any image.</p>
+        <div class="group"><button id="history-clear" type="button" class="row tap"><span class="grow t danger" data-i18n="settings.historyClear">Clear history</span></button></div>
+      </section>
+
+      <section class="screen" data-screen="notes" id="scr-notes" aria-labelledby="notes-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="My data" data-i18n-aria-label="settings.secData"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.secData">My data</span><h2 id="notes-title" data-i18n="settings.notesRow">Mokal notes</h2></div>
+        </header>
+        <p class="lead" data-i18n="settings.memoryHint">The notes Mokal offered to keep and that you accepted. They stay on this computer and go to the brain at the start of each task. Never a password, a card or a code.</p>
+        <ul id="notes-list" class="group notes-list"></ul>
+        <p id="notes-empty" class="empty" data-i18n="settings.notesEmpty">No note yet.</p>
+        <form id="note-add" class="add-field" autocomplete="off">
+          <input id="note-new" type="text" maxlength="200" placeholder="Add a note (e.g. I live in Lyon)" aria-label="Add" data-i18n-placeholder="settings.noteAddPh" data-i18n-aria-label="settings.noteAdd">
+          <button type="submit" class="btn primary" data-i18n="settings.noteAdd">Add</button>
+          <p id="note-add-error" class="hint danger" role="alert" hidden></p>
+        </form>
+        <div class="group"><button id="notes-clear" type="button" class="row tap"><span class="grow t danger" data-i18n="settings.notesClear">Erase all notes</span></button></div>
+      </section>
+
+      <section class="screen" data-screen="routines" id="scr-routines" aria-labelledby="routines-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="My data" data-i18n-aria-label="settings.secData"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.secData">My data</span><h2 id="routines-title" data-i18n="settings.routinesTitle">Routines</h2></div>
+        </header>
+        <p class="lead" data-i18n="settings.routinesHint">A finished task can become a routine ("Save as a routine" under the task). Run it again with one click from the welcome, on the page you are on.</p>
+        <ul id="routines-list" class="group notes-list"></ul>
+        <p id="routines-empty" class="empty" data-i18n="settings.routinesEmpty">No routine yet.</p>
+      </section>
+
+      <section class="screen" data-screen="sites" id="scr-sites" aria-labelledby="sites-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="My data" data-i18n-aria-label="settings.secData"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.secData">My data</span><h2 id="sites-title" data-i18n="settings.rowSites">Restricted sites</h2></div>
+        </header>
+        <p class="lead" data-i18n="settings.blockedAlways">Sites where Mokal always asks before reading or acting, one per line</p>
+        <ul id="sites-list" class="group notes-list"></ul>
+        <form id="site-add" class="add-field" autocomplete="off">
+          <input id="site-new" type="text" spellcheck="false" placeholder="exemple.com" aria-label="Add a site" data-i18n-aria-label="settings.siteAdd">
+          <button type="submit" class="btn primary" data-i18n="settings.noteAdd">Add</button>
+        </form>
+        <textarea id="blocked" rows="4" spellcheck="false" hidden aria-label="Restricted sites" data-i18n-aria-label="settings.rowSites"></textarea>
+      </section>
+
+      <section class="screen" data-screen="files" id="scr-files" aria-labelledby="files-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="My data" data-i18n-aria-label="settings.secData"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.secData">My data</span><h2 id="files-title" data-i18n="settings.filesTitle">Files</h2></div>
+        </header>
+        <p class="lead" data-i18n="settings.filesHint">Mokal can attach a file of this folder to a page, and of this folder only. Chrome refuses your whole user folder, Documents, Desktop and Downloads: create a dedicated folder (for example Documents\Mokal) and put in it what Mokal may send. Never keys, .ssh or password vaults, even in this folder.</p>
+        <div class="group">
+          <div class="row"><span id="files-state" class="grow t" aria-live="polite"></span></div>
+          <div class="row actions-row">
+            <button id="files-pick" type="button" class="btn soft" data-i18n="settings.filesPick">Choose the folder…</button>
+            <button id="files-grant" type="button" class="btn ghost" hidden data-i18n="settings.filesGrant">Give access again</button>
+            <button id="files-forget" type="button" class="btn ghost" hidden data-i18n="settings.filesForget">Forget this folder</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="screen" data-screen="consents" id="scr-consents" aria-labelledby="consents-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="My data" data-i18n-aria-label="settings.secData"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.secData">My data</span><h2 id="consents-title" data-i18n="settings.rowConsents">Consents</h2></div>
+        </header>
+        <p class="lead" data-i18n="settings.consentsLead">The services you agreed to send data to.</p>
+        <div id="consents-box" hidden>
+          <ul id="consents" class="group plain consents"></ul>
+        </div>
+        <p id="consents-none" class="empty" data-i18n="settings.consentsNone">No consent yet.</p>
+      </section>
+
+      <!-- DEVELOPERS -->
+      <section class="screen" data-screen="dev" id="scr-dev" aria-labelledby="dev-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="Settings" data-i18n-aria-label="settings.title"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.title">Settings</span><h2 id="dev-title" data-i18n="settings.secDev">For developers</h2></div>
+        </header>
+        <form id="mcp-form" autocomplete="off">
+          <div class="group">
+            <label class="row" for="mcp-on"><span class="grow"><span class="t" data-i18n="settings.mcpRow">MCP connection</span><span class="s" data-i18n="settings.mcpRowSub">An external client can drive Mokal</span></span><input id="mcp-on" class="sw" type="checkbox"></label>
+            <div class="fold" id="mcp-fold"><div>
+              <div class="row field">
+                <label class="grow t" for="mcp-port" data-i18n="settings.mcpPort">Port (127.0.0.1)</label>
+                <input id="mcp-port" class="num" inputmode="numeric" autocomplete="off">
+              </div>
+              <div class="row field col">
+                <label class="t" for="mcp-token" data-i18n="settings.mcpToken">Pairing token (in the file the gateway points to)</label>
+                <input id="mcp-token" type="password" autocomplete="off" spellcheck="false" form="mcp-token-form">
+                <span id="mcp-token-state" class="s state-line"></span>
+              </div>
+              <div class="row actions-row">
+                <button id="mcp-token-forget" type="button" class="btn ghost" form="mcp-token-form" data-i18n="settings.forgetToken">Forget the token</button>
+                <button id="mcp-token-save" type="submit" class="btn primary" form="mcp-token-form" data-i18n="settings.saveToken">Save the token</button>
+              </div>
+            </div></div>
+            <button id="dev-journal" type="button" class="row tap"><span class="grow t" data-i18n="settings.devJournal">Download the last log</span><span class="chev" aria-hidden="true">›</span></button>
+            <div class="row"><span class="grow t" data-i18n="settings.versionLabel">Version</span><span class="v" id="dev-version"></span></div>
+          </div>
+        </form>
+        <form id="mcp-token-form" autocomplete="off" hidden></form>
+        <p id="mcp-line" class="hint state-line" role="status" aria-live="polite"></p>
+        <p class="hint" data-i18n-html="settings.mcpHintHtml">An MCP client (a coding assistant, for example) can ask Mokal to read the page and carry out a task there, with the same rules: Guide by default, Drive only with your consent, and anything that commits waits for your confirmation in Mokal. The gateway is started from the MCP client (<code>gateway/mokal-mcp.mjs</code>).</p>
+        <h3 class="sgroup-title" data-i18n="settings.healthTitle">Brain connection</h3>
+        <div class="group">
+          <div id="health" class="row health" data-state="wait" role="status" aria-live="polite">
+            <span class="dot" aria-hidden="true"></span><span id="health-text" class="grow t"></span>
+            <button id="health-check" type="button" class="btn ghost" data-i18n="settings.healthCheck">Check</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Connect forms ("Ajouter un service"): shown as a sheet over the screen. -->
+    <div class="scrim" aria-hidden="true"></div>
+    <div id="brain-connect" class="connect" role="dialog" aria-modal="true" aria-label="Add a service" data-i18n-aria-label="settings.addService" hidden></div>
+    <div id="stt-connect" class="connect" role="dialog" aria-modal="true" aria-label="Connect dictation" data-i18n-aria-label="settings.connect.sttConnect" hidden></div>
+    <div id="live-connect" class="connect" role="dialog" aria-modal="true" aria-label="Connect Live" data-i18n-aria-label="settings.connect.liveConnect" hidden></div>
+  </main>
+
+  <script type="module" src="settings.js"></script>
+</body>
+</html>

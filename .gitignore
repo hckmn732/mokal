@@ -1,0 +1,19 @@
+# Dedicated Chrome profiles used by the test bench
+.profile/
+# Raw measurement results
+test/results/
+# Suite outputs (screenshots, logs)
+test/out/
+# Test builds (test/build.mjs)
+build/
+# Built packages (tools/pack.mjs)
+dist/
+
+# Working plans (not published)
+PLAN_*.md
+
+# Screenshots taken during development (not published)
+captures/
+
+# Local probe for Gemini Live (step 0), not published
+tools/gemini-probe/

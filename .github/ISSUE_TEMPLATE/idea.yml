@@ -1,0 +1,21 @@
+name: Idea
+description: Something Mokal should do, or do better.
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: The task or situation, in your own words, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What happens today
+      description: What Mokal does now, or why it cannot help.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Your idea
+      description: Optional. How it could work. Remember the rules of the house (CONTRIBUTING.md) - no dependencies, no per-site rules.

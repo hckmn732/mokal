@@ -1,0 +1,11 @@
+/* "allow the microphone" page: shared tokens, simple layout. */
+@import url("../app/tokens.css");
+
+* { box-sizing: border-box; }
+body { font: 14px/1.5 var(--font); margin: 0; color: var(--text); background: var(--bg); min-height: 100vh; }
+body.page { max-width: 640px; margin: 0 auto; padding: 32px 20px; }
+h1 { font-size: 22px; font-weight: 650; letter-spacing: -.02em; margin: 0 0 12px; }
+p { color: var(--muted); }
+button { font: inherit; font-weight: 600; height: 40px; padding: 0 18px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--ring, rgba(11,110,153,.35)); outline-offset: 2px; }
+#result { min-height: 1.5em; color: var(--text); }

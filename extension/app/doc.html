@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="panel.docPageTitle">Mokal — Document</title>
+  <link rel="icon" href="../icons/icon-32.png">
+  <link rel="stylesheet" href="doc.css">
+</head>
+<body>
+  <header class="doc-bar">
+    <span class="doc-brand" data-i18n="panel.docBrand">Mokal · document</span>
+    <div class="doc-actions">
+      <button id="doc-copy" type="button" data-i18n="panel.docCopy">Copy as Markdown</button>
+      <button id="doc-download" type="button" data-i18n="panel.docDownload">Download .md</button>
+      <button id="doc-print" type="button" class="primary" data-i18n="panel.docPrint">Print / PDF</button>
+    </div>
+  </header>
+  <main class="doc-page">
+    <h1 id="doc-title"></h1>
+    <p id="doc-meta" class="doc-meta"></p>
+    <article id="doc-body" class="md"></article>
+    <p id="doc-gone" class="doc-gone" hidden data-i18n="panel.docGone">This document is no longer available: it opens only once. Open it again from the Discussion.</p>
+  </main>
+  <p id="doc-toast" class="doc-toast" role="status" aria-live="polite" hidden></p>
+  <script type="module" src="doc.js"></script>
+</body>
+</html>

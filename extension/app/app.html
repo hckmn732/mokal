@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="panel.pageTitle">Mokal — Discussion</title>
+  <link rel="icon" href="../icons/icon-32.png">
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body data-view="discussion" data-status="deconnecte" data-pane="chat">
+
+  <header class="topbar">
+    <span class="brand" aria-hidden="true"><svg class="logo-mark" viewBox="12 26 100 80" aria-hidden="true"><path fill="currentColor" d="M18 84 29 44Q34 29 46 36L64 57 81 37Q94 29 99 44L106 70 89 57Q85 54 80 59L67 75Q62 80 56 74L44 59Q42 57 40 61L31 87Q28 94 21 91Q16 89 18 84Z"/><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M79 72 102 89 92 91 98 100 93 103 87 94 81 100Z"/><path d="M89 69 91 63M96 73 101 69M100 78H106" stroke="currentColor" stroke-opacity=".7" stroke-width="5" stroke-linecap="round" fill="none"/></svg></span>
+    <div class="ttl">
+      <p id="status" class="status" role="status" aria-live="polite" data-i18n="panel.connecting">Connecting…</p>
+      <h1>Mokal</h1>
+    </div>
+    <nav class="nav" aria-label="Mokal navigation" data-i18n-aria-label="panel.navLabel">
+      <button id="history-btn" class="icon-btn" type="button" aria-pressed="false" title="Request history" data-i18n-title="panel.historyTitle">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 4.5V8l2.3 1.4M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span class="sr-only" data-i18n="panel.history">History</span>
+      </button>
+      <button id="new-chat" class="icon-btn" type="button" title="New discussion" data-i18n-title="panel.newChat">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span class="sr-only" data-i18n="panel.newChat">New discussion</span>
+      </button>
+      <a class="icon-btn" href="settings.html" target="_blank" rel="noopener" title="Settings (new tab)" data-i18n-title="panel.settingsNewTab">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" stroke="currentColor" stroke-width="1.4"/><path d="M13 8c0-.4 0-.8-.1-1.1l1.3-1-1.2-2.1-1.6.6a5 5 0 0 0-1.9-1.1L9.2 1.6H6.8l-.3 1.7a5 5 0 0 0-1.9 1.1L3 3.8 1.8 5.9l1.3 1A5 5 0 0 0 3 8c0 .4 0 .8.1 1.1l-1.3 1 1.2 2.1 1.6-.6c.5.5 1.2.9 1.9 1.1l.3 1.7h2.4l.3-1.7a5 5 0 0 0 1.9-1.1l1.6.6 1.2-2.1-1.3-1c.1-.3.1-.7.1-1.1Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+        <span class="sr-only" data-i18n="panel.settings">Settings</span>
+      </a>
+      <button id="copy-md" class="icon-btn" type="button" hidden title="Copy the discussion as Markdown" data-i18n-title="panel.copyMarkdown">
+        <span class="sr-only" data-i18n="panel.copyMarkdown">Copy the discussion as Markdown</span>
+      </button>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <section id="pagebar" class="pagebar" aria-label="Active page" data-i18n-aria-label="panel.activePage" data-state="prete">
+        <span id="page-fav" class="fav" aria-hidden="true">?</span>
+        <div class="page-text">
+          <span id="page-host" class="page-host"></span>
+          <p id="target-current" class="target-current"></p>
+        </div>
+        <span class="page-state"><i aria-hidden="true"></i><span id="page-state" data-i18n="panel.pageReady">ready</span></span>
+        <span class="chev" aria-hidden="true">›</span>
+        <label class="sr-only" for="target" data-i18n="panel.targetLabel">Page Mokal acts on</label>
+        <select id="target" class="target-select" aria-label="Page Mokal acts on" data-i18n-aria-label="panel.targetLabel"></select>
+        <p id="target-note" class="hint target-note"></p>
+      </section>
+
+      <section class="modes-card">
+        <h2 class="sr-only" data-i18n="panel.actionMode">Action mode</h2>
+        <div id="modes" class="segmented" role="radiogroup" aria-label="Action mode" data-i18n-aria-label="panel.actionMode">
+          <label><input type="radio" name="mode" value="guide"><span>Guide</span></label>
+          <label id="drive-label"><input type="radio" name="mode" value="drive"><span><svg class="lock" aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Drive</span></label>
+        </div>
+        <p id="mode-hint" class="hint mode-hint" data-i18n="panel.modeHintAll">Guide shows without acting. Drive acts with real gestures (Chrome's debugger), with your consent.</p>
+      </section>
+
+      <section id="access" class="card access" hidden>
+        <span id="access-text"></span>
+        <button id="access-allow" type="button" hidden></button>
+        <button id="access-scope" type="button" hidden></button>
+      </section>
+
+    </aside>
+
+    <section class="chat" aria-label="Discussion with Mokal" data-i18n-aria-label="panel.chatLabel">
+      <div id="elsewhere" class="elsewhere" role="status" hidden>
+        <span id="elsewhere-text"></span>
+        <div class="elsewhere-acts">
+          <button id="elsewhere-go" type="button" class="pill-btn" data-i18n="panel.goThere">Go there</button>
+          <button id="elsewhere-stop" type="button" class="danger-link" >Stop</button>
+        </div>
+      </div>
+      <div id="conversation" class="conversation" aria-live="polite"></div>
+
+      <section id="history-view" class="history-view" aria-label="History" data-i18n-aria-label="panel.history" hidden>
+        <div class="history-head">
+          <h2 data-i18n="panel.history">History</h2>
+          <button id="history-close" class="ghost pill-btn" type="button" aria-label="Back to the discussion" data-i18n-aria-label="panel.backToChat" data-i18n="panel.back">‹ Back</button>
+        </div>
+        <label class="search">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span class="sr-only" data-i18n="panel.searchHistory">Search the history</span>
+          <input id="history-search" type="search" placeholder="Search a request, a site…" data-i18n-placeholder="panel.searchPlaceholder" autocomplete="off">
+        </label>
+        <div id="history-filters" class="chips" role="group" aria-label="Filter the history" data-i18n-aria-label="panel.filterHistory">
+          <button type="button" class="chip" data-filter="tout" aria-pressed="true" data-i18n="panel.filterAll">All</button>
+          <button type="button" class="chip" data-filter="terminee" aria-pressed="false" data-i18n="panel.filterDone">Completed</button>
+          <button type="button" class="chip" data-filter="arretee" aria-pressed="false" data-i18n="panel.filterStopped">Stopped</button>
+          <button type="button" class="chip" data-filter="echec" aria-pressed="false" data-i18n="panel.failed">Failed</button>
+        </div>
+        <div id="history-list" class="history-list"></div>
+        <footer class="history-foot">
+          <p class="hint" data-i18n="panel.historyFoot">The history stays on this computer. Secrets are masked in the logs.</p>
+          <button id="history-clear-all" class="danger-link" type="button" data-i18n="panel.clearAll">Clear all</button>
+        </footer>
+      </section>
+
+      <div class="chat-bottom">
+        <p id="error" class="error-banner" role="alert" hidden></p>
+
+        <section id="consent" class="prompt consent" hidden>
+          <h2 data-i18n="panel.consentTitle">Before sending</h2>
+          <p><span data-i18n="panel.consentSendTo">Mokal will send to </span><strong id="consent-to"></strong> (<span id="consent-label"></span>)<span data-i18n="panel.consentColon">:</span></p>
+          <ul id="consent-what"></ul>
+          <p class="hint" data-i18n="panel.consentHint">Nothing has been sent. Your consent covers this recipient and this list; if they change, Mokal asks again.</p>
+          <div class="row">
+            <button id="consent-yes" type="button" class="primary" data-i18n="panel.consentYes">I agree, send</button>
+            <button id="consent-no" type="button" data-i18n="panel.cancel">Cancel</button>
+          </div>
+        </section>
+
+        <section id="guide-step" class="prompt guide-step" hidden aria-live="polite">
+          <div class="guide-top">
+            <span id="guide-num" class="guide-num" aria-hidden="true"></span>
+            <div>
+              <h2 id="guide-title" data-i18n="panel.step">Step</h2>
+              <p id="guide-what" class="guide-what"></p>
+            </div>
+          </div>
+          <p id="guide-lost" class="hint" data-i18n="panel.guideLost" hidden>I can't find this step's element in the page anymore.</p>
+          <p id="guide-auto" class="hint guide-auto" hidden></p>
+          <div class="row">
+            <button id="guide-prev" type="button" data-i18n="panel.previous">‹ Previous</button>
+            <button id="guide-next" type="button" class="primary" data-i18n="panel.guideDoneNext">Done, next</button>
+          </div>
+          <p class="hint" data-i18n="panel.guideHelp">Do the step in the page, then "Done, next". Mokal waits for you, no time limit.</p>
+        </section>
+
+        <section id="confirm" class="prompt confirm" hidden aria-live="assertive">
+          <div class="confirm-top">
+            <span class="ring" aria-hidden="true">
+              <svg width="44" height="44" viewBox="0 0 44 44"><circle class="ring-track" cx="22" cy="22" r="19"/><circle id="confirm-ring" class="ring-bar" cx="22" cy="22" r="19" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0"/></svg>
+              <b id="confirm-secs"></b>
+            </span>
+            <div>
+              <h2 data-i18n="panel.confirmQ">Confirm?</h2>
+              <p class="confirm-what"><span data-i18n="panel.mokalWants">Mokal wants to </span><strong id="confirm-what"></strong></p>
+            </div>
+          </div>
+          <p id="confirm-why" class="confirm-why"></p>
+          <dl id="confirm-champs" class="confirm-champs" hidden></dl>
+          <p id="confirm-count" class="count"></p>
+          <div class="row">
+            <button id="confirm-yes" type="button" class="primary warn" data-i18n="panel.confirm">Confirm</button>
+            <button id="confirm-no" type="button" data-i18n="panel.refuse">Decline</button>
+          </div>
+        </section>
+
+        <section id="memo" class="prompt" hidden aria-live="polite">
+          <h2 data-i18n="panel.memoTitle">Keep this?</h2>
+          <p class="confirm-what"><span data-i18n="panel.memoLead">Mokal offers to keep this for your next requests: </span><strong id="memo-text"></strong></p>
+          <p class="hint" data-i18n="panel.memoHint">The note stays on this computer; you can edit or erase it in Settings › My data › Mokal notes.</p>
+          <div class="row">
+            <button id="memo-yes" type="button" class="primary" data-i18n="panel.memoKeep">Keep it</button>
+            <button id="memo-no" type="button" data-i18n="panel.memoNo">No thanks</button>
+          </div>
+        </section>
+
+        <section id="drive-consent" class="prompt" hidden>
+          <h2 data-i18n="panel.driveConsentTitle">Consent for Drive</h2>
+          <ul id="drive-terms"></ul>
+          <div class="row">
+            <button id="drive-yes" type="button" class="primary" data-i18n="panel.driveYes">I accept Drive</button>
+            <button id="drive-no" type="button" data-i18n="panel.notNow">Not now</button>
+          </div>
+        </section>
+
+        <div id="pause-banner" class="pause-banner" hidden>
+          <span class="pause-ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6v12M15 6v12"/></svg>
+          </span>
+          <div class="pause-body">
+            <h2 id="pause-title" data-i18n="panel.pauseDefault">Mokal is waiting for you</h2>
+            <p id="task-pause"></p>
+            <p id="pause-wait" class="hint"></p>
+            <div class="row">
+              <button id="continue" type="button" class="primary" data-i18n="panel.continueHere" hidden>Continue here</button>
+              <button id="resume" type="button" class="primary" data-i18n="panel.resume" hidden>Resume</button>
+              <button id="change-service" type="button" data-i18n="panel.changeService" hidden>Change service</button>
+              <button id="allow-sensitive" type="button" class="primary" data-i18n="panel.allowSensitive" hidden>Allow this site for this task</button>
+            </div>
+          </div>
+        </div>
+
+        <form id="ask" class="composer">
+          <ul id="attach-list" class="attach-list" aria-label="Attachments of the discussion" data-i18n-aria-label="attach.listLabel" hidden></ul>
+          <button id="attach" class="round-btn" type="button" aria-label="Attach a file (or paste it, or drop it here)" title="Attach a file (or paste it, or drop it here)" data-i18n-aria-label="attach.add" data-i18n-title="attach.add">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M13 7.5 8.2 12.3a3.2 3.2 0 0 1-4.5-4.5L8.6 2.9a2.1 2.1 0 0 1 3 3L6.8 10.7a1 1 0 0 1-1.5-1.5L9.6 5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </button>
+          <input id="attach-input" type="file" multiple hidden>
+          <label class="sr-only" for="request" data-i18n="panel.yourRequest">Your request</label>
+          <textarea id="request" rows="1" placeholder="Ask Mokal something…" title="Enter to send, Shift+Enter for a new line" data-i18n-placeholder="panel.askPlaceholder" data-i18n-title="panel.requestTitle"></textarea>
+          <div class="composer-actions">
+            <button id="mic" class="round-btn mic" type="button" aria-pressed="false" aria-label="Talk: hold this button or Space" title="Hold to talk (or hold Space). A short click opens the mic, a second one sends." data-i18n-aria-label="panel.micLabel" data-i18n-title="panel.micTitle">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+            </button>
+            <button id="live" class="round-btn" type="button" aria-pressed="false" aria-label="Live: continuous voice conversation" title="Continuous voice conversation (OpenAI Realtime). Stop or Esc twice to end." data-i18n-aria-label="panel.liveLabel" data-i18n-title="panel.liveTitle">
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 8h1.5M5 5v6M8 2.5v11M11 5v6M14 8h-1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
+            <button id="stop" type="button" class="stop" disabled title="Stop" aria-label="Stop">
+              <svg aria-hidden="true" width="10" height="10" viewBox="0 0 12 12"><rect width="12" height="12" rx="2.5" fill="currentColor"/></svg>
+              <span class="sr-only">Stop</span>
+            </button>
+            <button id="run" type="submit" class="primary send" title="Send (Enter)" data-i18n-title="panel.sendTitle">
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="sr-only send-label" data-i18n="panel.send">Send</span>
+            </button>
+          </div>
+          <div id="voice-line" class="voice-line" role="status" aria-live="polite" hidden>
+            <span id="voice-msg"></span>
+            <button id="pending-use" type="button" class="linklike" data-i18n="panel.pendingUse" hidden>Use the request I heard</button>
+          </div>
+          <p id="attach-msg" class="attach-msg" role="status" aria-live="polite" hidden></p>
+          <span id="voice-hint" class="sr-only" aria-live="polite" data-i18n="panel.holdSpace">Hold Space to talk</span>
+        </form>
+        <p id="composer-tokens" class="composer-tokens" hidden></p>
+      </div>
+    </section>
+  </main>
+
+  <section id="first-run" class="onboard" hidden aria-live="polite">
+    <div class="ob-steps dots3" aria-hidden="true"><i data-s="1"></i><i data-s="2"></i><i data-s="3"></i></div>
+    <div class="ob-step" data-step="1">
+      <div class="hero" aria-hidden="true"><svg class="logo-mark" viewBox="12 26 100 80" aria-hidden="true"><path fill="currentColor" d="M18 84 29 44Q34 29 46 36L64 57 81 37Q94 29 99 44L106 70 89 57Q85 54 80 59L67 75Q62 80 56 74L44 59Q42 57 40 61L31 87Q28 94 21 91Q16 89 18 84Z"/><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M79 72 102 89 92 91 98 100 93 103 87 94 81 100Z"/><path d="M89 69 91 63M96 73 101 69M100 78H106" stroke="currentColor" stroke-opacity=".7" stroke-width="5" stroke-linecap="round" fill="none"/></svg></div>
+      <h2 data-i18n="panel.obKeyTitle">Paste your key</h2>
+      <p class="lead" data-i18n="panel.obKeyText">Mokal thinks with an AI service of your choice (Claude, ChatGPT, DeepSeek…). A key is a code you create on that service's site; you pay for what you use.</p>
+      <div class="ob-key">
+        <input id="ob-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" aria-label="Key" data-i18n-aria-label="panel.obKeyLabel">
+        <select id="ob-service" hidden aria-label="Service of the key" data-i18n-aria-label="panel.obServiceLabel"></select>
+      </div>
+      <p id="ob-detected" class="hint" data-i18n="panel.obKeyHint">Mokal recognises the service from the key's form and sends it to that service only.</p>
+      <ul class="ob-sends ol">
+        <li data-i18n="panel.obSends1">What goes to that service: your request, the text of the pages read, an image when useful.</li>
+        <li data-i18n="panel.obSends2">Never your passwords or codes.</li>
+        <li data-i18n="panel.obSends3">Tip: set a monthly spending limit on the service's site.</li>
+      </ul>
+      <div class="ob-actions">
+        <button id="ob-key-save" type="button" class="primary" data-i18n="panel.obContinue">Continue</button>
+        <button id="ob-no-key" type="button" class="ghost" data-i18n="panel.obNoKey">I don't have a key</button>
+      </div>
+    </div>
+    <div class="ob-step" data-step="2" hidden>
+      <h2 id="ob-mode-title" data-i18n="panel.obModeTitle">How Mokal acts</h2>
+      <div class="ob-modes" role="radiogroup" aria-labelledby="ob-mode-title">
+        <label class="ob-mode"><input type="radio" name="ob-mode" value="drive" checked><span><b>Drive</b><span class="hint" data-i18n="panel.obModeDrive">Mokal clicks and types itself. During the task Chrome shows the banner "Mokal started debugging this browser"; your consent is asked once.</span></span></label>
+        <label class="ob-mode"><input type="radio" name="ob-mode" value="guide"><span><b>Guide</b><span class="hint" data-i18n="panel.obModeGuide">Mokal shows you each step in the page; you do the clicking.</span></span></label>
+      </div>
+      <p id="ob-mode-note" class="hint" data-i18n="panel.obModeLater">You can change it in Settings › Mode and view.</p>
+      <div class="ob-actions">
+        <button id="ob-mode-next" type="button" class="primary" data-i18n="panel.obContinue">Continue</button>
+      </div>
+    </div>
+    <div class="ob-step" data-step="3" hidden>
+      <h2 data-i18n="panel.obReadyTitle">You're set</h2>
+      <p class="lead" data-i18n="panel.obReadyText">The protections are on: Mokal asks you before anything that commits (paying, sending, publishing, deleting). You set them in Settings › Guardrails.</p>
+      <button id="ob-try" type="button" class="ob-try"><b data-i18n="panel.obTryLabel">Try for example</b><span data-i18n="panel.obTryText">Summarise this page in three points</span></button>
+      <div class="ob-actions">
+        <button id="first-run-ok" type="button" class="primary" data-i18n="panel.obStart">Start</button>
+        <button id="first-run-guards" type="button" class="ghost" data-i18n="panel.obSeeGuards">See the protections</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

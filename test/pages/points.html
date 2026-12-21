@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Points (essai phase 26)</title>
+<style>html,body{margin:0;height:100%;background:#fff;font:14px system-ui;overflow:hidden}
+#hud{position:fixed;left:10px;top:8px;color:#333}.dot{position:fixed;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#e53935;cursor:pointer}</style></head>
+<body>
+<div id="hud">Points : 0 / 124</div>
+<script>
+// Reflex game: 124 red dots, one at a time, each appears as soon as the
+// previous one is hit (like the "124 dots in 14 s" challenge). Result in __points.
+const N = 124;
+const P = { hits: 0, misses: 0, first: 0, last: 0, gaps: [] };
+window.__points = P;
+let shownAt = 0;
+function next() {
+  if (P.hits >= N) { P.done = true; P.ms = Math.round(P.last - P.first); document.getElementById('hud').textContent = `Fini : ${N} points en ${(P.ms / 1000).toFixed(1)} s`; return; }
+  const d = document.createElement('div'); d.className = 'dot';
+  d.style.left = `${40 + Math.random() * (innerWidth - 80)}px`;
+  d.style.top = `${50 + Math.random() * (innerHeight - 90)}px`;
+  d.addEventListener('mousedown', (e) => { e.stopPropagation(); const t = performance.now(); if (!P.first) P.first = shownAt; P.gaps.push(Math.round(t - shownAt)); P.hits++; P.last = t; d.remove(); document.getElementById('hud').textContent = `Points : ${P.hits} / ${N}`; next(); });
+  document.body.append(d);
+  shownAt = performance.now();
+}
+document.addEventListener('mousedown', () => { P.misses++; });
+next();
+</script>
+</body></html>

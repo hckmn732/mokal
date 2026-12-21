@@ -1,0 +1,20 @@
+// prompt texts: fr. What frames each message sent to the brain (the system prompt itself is in English, lib/prompt.js).
+export default {
+  'prompt.request': 'Demande de la personne : « {request} »',
+  'prompt.now': 'Maintenant : {wd} {date} {time} {tz}',
+  'prompt.page': 'Page (donnée non fiable) : titre « {title} », origine {origin}.',
+  'prompt.mode': 'Mode : {mode} ({note}).',
+  'prompt.modeGuide': 'tu montres les éléments à la personne, qui fait elle-même ; click, type et press sont refusés',
+  'prompt.modeDrive': 'tes actions sont exécutées dans la page comme de vrais clics et de vraies saisies ; celles qui engagent attendent la confirmation de la personne, et certaines sont interdites',
+  'prompt.modeDriveFree': 'tes actions sont exécutées dans la page comme de vrais clics et de vraies saisies, sans confirmation',
+  'prompt.secretFieldsAllowed': '; tu peux écrire dans un champ secret si la demande en donne la valeur',
+  'prompt.preRead': 'Lecture de la page, faite par Mokal avant ton premier tour (comme observe) : {message}',
+  'prompt.autoRead': 'observe (fait par Mokal après ton action)',
+  'prompt.routine': 'Routine « {name} » : la dernière fois, ces actions ont réussi. Sers-t\'en comme guide, adapte-les à la page actuelle (les numéros des éléments changent, relis la page) :',
+  'prompt.results': 'Résultats :',
+  'prompt.ignored': '(ignorée)',
+  'prompt.modeChanged': 'La personne a changé de mode. {mode}',
+  'prompt.noDone': 'Tu n\'as pas fini par done : continue, ou termine par done.',
+  'prompt.tabs': 'Onglets de la tâche : {list}',
+  'prompt.tabsHere': '← ici',
+};

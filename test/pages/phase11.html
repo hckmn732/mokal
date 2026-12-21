@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Phase 11 : cas des sites réels</title>
+<style>
+  body { font: 15px system-ui; margin: 16px; }
+  section { margin: 10px 0; padding: 6px; border: 1px solid #ccc; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .menu-ferme { visibility: hidden; position: absolute; }
+  .fondu { opacity: 0; pointer-events: none; position: absolute; }
+  .case { position: relative; display: inline-block; width: 120px; }
+  .case input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+  .carte { cursor: pointer; display: inline-block; padding: 8px; border: 1px solid #999; }
+  #panneau { height: 120px; overflow: auto; border: 1px solid #333; }
+  #panneau .long { height: 900px; }
+  html, body { height: 100%; }
+</style>
+<body>
+<!-- F1: structural roles (never commands) -->
+<section role="region" aria-label="Région décorative">
+  <div role="presentation"><span role="img" aria-label="Image décorative">★</span></div>
+  <ul role="list"><li role="listitem">Élément de liste</li></ul>
+  <button role="presentation" id="btn-pres">Bouton présentation</button>
+</section>
+
+<!-- F2: hidden from a person -->
+<section>
+  <a class="sr-only" href="#fin">Aller au pied de page</a>
+  <div class="menu-ferme"><a href="#cache">Lien du menu fermé</a></div>
+  <div class="fondu"><button>Bouton fondu</button></div>
+  <div inert><button>Bouton inerte</button></div>
+  <label class="case"><input type="radio" name="taille" id="grande"> <span>Grande taille</span></label>
+</section>
+
+<!-- F3 and F5: web component (closed shadow), icon button -->
+<section>
+  <ma-recherche></ma-recherche>
+  <button id="icone"><svg width="16" height="16"><title>Paramètres</title><circle cx="8" cy="8" r="6"/></svg></button>
+</section>
+
+<!-- F6: states -->
+<section>
+  <table><thead><tr><th role="columnheader" aria-sort="ascending" tabindex="0">Nom</th></tr></thead></table>
+  <button aria-pressed="true">Gras</button>
+  <div role="slider" aria-label="Volume" aria-valuenow="40" aria-valuemin="0" aria-valuemax="100" tabindex="0" id="volume">40</div>
+</section>
+
+<!-- F8: clickable without a role (application) -->
+<section>
+  <div class="carte" id="carte"><span>Carte cliquable</span></div>
+  <p id="carte-etat">carte : non</p>
+</section>
+
+<!-- F4: list that opens on mouse press (not on click) -->
+<section>
+  <div role="combobox" aria-label="Pays" aria-expanded="false" tabindex="0" id="pays">Choisir</div>
+  <ul role="listbox" id="pays-liste" hidden><li role="option" id="opt-fr">France</li></ul>
+</section>
+
+<!-- F7: search without a button (Enter), keyboard slider, scrolling panel -->
+<section>
+  <form action="/pages/phase11.html" method="get" role="search"><input type="search" name="q" aria-label="Recherche sans bouton"></form>
+  <form action="/pages/phase11.html" method="post"><input name="nom" aria-label="Nom du formulaire"><button type="submit">Envoyer</button></form>
+  <div role="slider" aria-label="Rouge" aria-valuenow="10" aria-valuemin="0" aria-valuemax="255" tabindex="0" id="rouge">10</div>
+  <div id="panneau"><div class="long"></div><button id="bas-panneau">Tout en bas du panneau</button></div>
+</section>
+
+<!-- Suggestions that only listen to the keyboard (keyup), and invisible proxy field -->
+<section>
+  <input id="ville" aria-label="Ville à suggestions" autocomplete="off">
+  <ul id="ville-liste" role="listbox"></ul>
+  <span class="maths" aria-label="expression 1" style="display:inline-block;width:200px;height:24px;border:1px solid #888;position:relative"><span style="position:absolute;width:0;height:0;overflow:hidden"><textarea id="mq" style="width:0;height:0;border:0;padding:0"></textarea></span><span id="mq-vu"></span></span>
+  <div role="button" aria-label="Touche 7" style="display:inline-block;width:40px;height:30px;position:relative"><span style="position:absolute;width:0;height:0;overflow:hidden"><textarea style="width:0;height:0;border:0;padding:0"></textarea></span>7</div>
+</section>
+
+<!-- Overlaying window (shown on demand) -->
+<div id="voile" hidden style="position: fixed; inset: 0; background: rgba(0,0,0,.4)"><div role="dialog" aria-label="Fenêtre" style="background:#fff;margin:80px;padding:10px"><button id="fermer">Fermer</button></div></div>
+
+<!-- Fake human verification (loads nothing): detected, never solved -->
+<div id="captcha-zone"></div>
+
+<p id="fin">Fin</p>
+<script>
+  // Web component, closed shadow: the button is in the shadow, its text too.
+  customElements.define('ma-recherche', class extends HTMLElement {
+    constructor() {
+      super();
+      const sr = this.attachShadow({ mode: 'closed' });
+      sr.innerHTML = '<div style="padding:4px"><button id="go">Chercher dans le composant</button><span id="out"></span></div>';
+      sr.getElementById('go').addEventListener('click', () => { sr.getElementById('out').textContent = ' composant : cliqué'; window.__composant = true; });
+    }
+  });
+  document.getElementById('carte').addEventListener('click', () => { document.getElementById('carte-etat').textContent = 'carte : oui'; });
+  // Like MUI: opens on mousedown, left button only.
+  const pays = document.getElementById('pays');
+  pays.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    pays.setAttribute('aria-expanded', 'true');
+    document.getElementById('pays-liste').hidden = false;
+  });
+  // ARIA sliders: keyboard arrows (keydown, like the W3C examples).
+  for (const id of ['rouge', 'volume']) {
+    const s = document.getElementById(id);
+    s.addEventListener('keydown', (e) => {
+      let v = Number(s.getAttribute('aria-valuenow'));
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') v++;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') v--;
+      else return;
+      e.preventDefault();
+      s.setAttribute('aria-valuenow', String(v));
+      s.textContent = String(v);
+    });
+  }
+  document.getElementById('fermer').addEventListener('click', () => { document.getElementById('voile').hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('voile').hidden = true; });
+  window.__voile = () => { document.getElementById('voile').hidden = false; };
+  window.__captcha = (on) => {
+    const z = document.getElementById('captcha-zone');
+    z.innerHTML = on ? '<iframe title="reCAPTCHA" width="304" height="78" src="about:blank?https://www.google.com/recaptcha/api2/anchor?k=test"></iframe>' : '';
+  };
+  const ville = document.getElementById('ville');
+  ville.addEventListener('keyup', () => {
+    document.getElementById('ville-liste').innerHTML = ville.value.length >= 2 ? `<li role="option">${ville.value}-sur-Mer</li>` : '';
+  });
+  const mq = document.getElementById('mq');
+  mq.addEventListener('input', () => { document.getElementById('mq-vu').textContent = mq.value; });
+  window.__soumis = new URLSearchParams(location.search).get('q');
+</script>
+</body>
+</html>

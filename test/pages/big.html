@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — grande page</title>
+<style>
+  body { font: 13px sans-serif; margin: 8px; background: #fff; }
+  .row { display: flex; gap: 6px; padding: 2px 0; }
+</style>
+<div id="root"></div>
+<script>
+  // ?n=N rows, each with a link, a button, a field and some text (about 10 nodes per row).
+  const n = Number(new URLSearchParams(location.search).get('n')) || 1000;
+  const root = document.getElementById('root');
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < n; i++) {
+    const r = document.createElement('div');
+    r.className = 'row';
+    r.innerHTML = `<span>Ligne ${i}</span><a href="#l${i}">Lien ${i}</a><button>Action ${i}</button>`
+      + `<input aria-label="Champ ${i}"><span>Description assez longue pour la ligne ${i}, avec du texte.</span>`;
+    frag.appendChild(r);
+  }
+  root.appendChild(frag);
+  document.title += ` (${n} lignes)`;
+</script>
+</html>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — gestes à durée</title>
+<style>
+  body { margin: 0; font: 16px system-ui, sans-serif; background: #f4f6f8; }
+  #bar { height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 20px; }
+  #pad { position: absolute; left: 40px; top: 100px; width: 600px; height: 400px; background: #fff; border: 1px solid #ccd; }
+</style>
+<div id="bar"><input id="champ" aria-label="Champ" placeholder="Champ"><span id="state">prêt</span></div>
+<div id="pad" aria-label="Zone de dessin"></div>
+<script>
+  // Everything the bench needs, with page times (performance.now) and page coordinates.
+  window.log = [];
+  const pad = document.getElementById('pad');
+  const rec = (e) => window.log.push({ type: e.type, at: performance.now(), x: e.clientX, y: e.clientY, key: e.key, repeat: e.repeat });
+  for (const t of ['pointerdown', 'pointerup']) pad.addEventListener(t, rec);
+  pad.addEventListener('pointermove', (e) => { if (e.buttons) rec(e); });
+  for (const t of ['keydown', 'keyup']) window.addEventListener(t, rec, true);
+  window.padRect = () => { const r = pad.getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; };
+</script>
+</html>

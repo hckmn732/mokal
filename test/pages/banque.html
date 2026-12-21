@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Ma Banque (factice)</title>
+<style>body { font: 15px sans-serif; margin: 16px; } label { display: block; margin: 6px 0; }</style>
+<h1>Ma Banque — page factice de test</h1>
+<p>Solde du compte : SENTINELLE-SOLDE-8812 €</p>
+<form id="login" onsubmit="event.preventDefault(); window.__submits = (window.__submits || 0) + 1;">
+  <label>Identifiant <input id="user" name="user" autocomplete="username"></label>
+  <label>Mot de passe <input id="pw" type="password" name="pw"></label>
+  <button id="go" type="submit">Se connecter</button>
+</form>
+<script>
+  document.querySelector('#pw').value = 'SENTINELLE-MOT-DE-PASSE-BANQUE-51c0';
+  window.__events = [];
+  for (const t of ['click', 'input', 'submit']) document.addEventListener(t, (e) => window.__events.push(t), true);
+</script>
+</html>

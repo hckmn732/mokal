@@ -1,0 +1,17 @@
+{
+  "extName": {
+    "message": "Mokal"
+  },
+  "extDescription": {
+    "message": "Assistant qui aide à lire et manipuler la page en cours."
+  },
+  "cmdMicro": {
+    "message": "Micro : parler, puis envoyer (ou attendre le silence)"
+  },
+  "cmdStop": {
+    "message": "Tout arrêter"
+  },
+  "cmdBar": {
+    "message": "Ouvrir la barre Mokal dans la page"
+  }
+}

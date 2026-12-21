@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — minuteries et attente</title>
+<button id="go">Charger</button>
+<button id="slow">Charger après 300 ms</button>
+<div id="out"></div>
+<script>
+  const add = (t) => {
+    const p = document.createElement('p');
+    p.textContent = t;
+    document.getElementById('out').appendChild(p);
+  };
+  // Network response then update (no timer).
+  document.getElementById('go').addEventListener('click', () => fetch('inner.html').then(() => add('chargé')));
+  // Update deferred by a timer, a common pattern (debounce, animation).
+  document.getElementById('slow').addEventListener('click', () => setTimeout(() => add('chargé lentement'), 300));
+
+  window.__timerChain = (n) => new Promise((res) => {
+    const t0 = performance.now();
+    let i = 0;
+    const step = () => (++i >= n ? res(Math.round(performance.now() - t0)) : setTimeout(step, 0));
+    setTimeout(step, 0);
+  });
+  window.__timer = (ms) => new Promise((res) => {
+    const t0 = performance.now();
+    setTimeout(() => res(Math.round(performance.now() - t0)), ms);
+  });
+  window.__raf = (ms) => new Promise((res) => {
+    let c = 0;
+    const f = () => { c++; requestAnimationFrame(f); };
+    requestAnimationFrame(f);
+    setTimeout(() => res(c), ms);
+  });
+</script>
+</html>

@@ -1,0 +1,13 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Nom : cadres</title></head><body>
+<p><button id="top">Dans la page</button></p>
+<iframe id="same" src="nom-cadre-in.html?label=Cible%20m%C3%AAme%20origine" width="320" height="70"></iframe>
+<iframe id="other" width="320" height="70"></iframe>
+<div id="open-host"></div><div id="closed-host"></div>
+<script>
+document.getElementById('other').src = 'http://127.0.0.2:8790/pages/nom-cadre-in.html?label=' + encodeURIComponent(new URLSearchParams(location.search).get('dup') ? 'Cible même origine' : 'Cible autre origine');
+window.clicked = [];
+addEventListener('message', (e) => { if (e.data?.clicked) window.clicked.push(e.data.clicked); });
+const mk = (host, mode, label) => { const r = document.getElementById(host).attachShadow({ mode }); const b = document.createElement('button'); b.textContent = label; b.onclick = () => window.clicked.push(label); r.append(b); };
+mk('open-host', 'open', 'Ombre ouverte');
+mk('closed-host', 'closed', 'Ombre fermée');
+</script></body></html>

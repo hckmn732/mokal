@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — cadre du milieu</title>
+<style>body { margin: 8px; } iframe { border: 2px solid #999; margin-left: 10px; }</style>
+<button id="mid">Bouton du milieu</button>
+<iframe id="deep" width="300" height="80"></iframe>
+<script>document.querySelector('#deep').src = `http://127.0.0.1:${location.port}/pages/inner.html`;</script>
+</html>

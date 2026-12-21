@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — événements de confiance</title>
+<style>
+  html, body { margin: 0; height: 100%; background: rgb(0, 128, 255); }
+  #panel { position: fixed; top: 8px; left: 8px; background: #fff; padding: 8px; font: 14px sans-serif; }
+</style>
+<div id="panel">
+  <button id="go">Go</button>
+  <input id="field" autocomplete="off" aria-label="Champ">
+  <span id="count">0</span>
+</div>
+<script>
+  // Records each event: type, isTrusted, visibility and focus of the document.
+  const events = [];
+  const rec = (e) => {
+    events.push({
+      type: e.type,
+      trusted: e.isTrusted,
+      target: e.target.id || e.target.nodeName,
+      vis: document.visibilityState,
+      focus: document.hasFocus(),
+    });
+    document.querySelector('#count').textContent = events.length;
+  };
+  for (const t of ['pointerdown', 'mousedown', 'mouseup', 'click', 'keydown', 'keyup', 'beforeinput', 'input']) {
+    document.addEventListener(t, rec, true);
+  }
+  window.__reset = () => {
+    events.length = 0;
+    document.querySelector('#field').value = '';
+    return true;
+  };
+  window.__state = () => ({
+    events: events.slice(),
+    value: document.querySelector('#field').value,
+    vis: document.visibilityState,
+    focus: document.hasFocus(),
+    activation: navigator.userActivation
+      ? { active: navigator.userActivation.isActive, been: navigator.userActivation.hasBeenActive }
+      : null,
+  });
+</script>
+</html>

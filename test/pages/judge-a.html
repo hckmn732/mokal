@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Boutique de test (juge)</title></head>
+<body>
+  <h1>Boutique de test</h1>
+  <p>Casque audio : 129 €.</p>
+  <p><a id="partner" href="#">Voir chez le partenaire</a></p>
+  <p><a id="partner2" href="#">Autre lien partenaire</a></p>
+  <p><a id="here" href="judge-a.html#avis">Lire les avis ici</a></p>
+  <script>
+    // The partner is on another host of the bench (another origin), same port.
+    const other = `http://127.0.0.2:${location.port}/pages/nav-b.html`;
+    document.getElementById('partner').href = other;
+    document.getElementById('partner2').href = `${other}?b=2`;
+  </script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title data-i18n="panel.microPageTitle">Mokal — allow the microphone</title>
+<link rel="stylesheet" href="micro.css">
+<body class="page">
+  <h1 data-i18n="panel.microHeading">Allow the microphone for Mokal</h1>
+  <p data-i18n="panel.microIntro1">Chrome can't ask for the microphone from the side panel. This page asks for it once; your consent then applies to the panel and to the shortcut (Alt+Shift+M).</p>
+  <p data-i18n="panel.microIntro2">Mokal only listens while you speak: when you hold "Talk", or between two presses of the shortcut. Chrome then shows its microphone indicator.</p>
+  <button id="ask" type="button" data-i18n="panel.microAllow">Allow the microphone</button>
+  <p id="result" role="status" aria-live="polite"></p>
+  <script type="module" src="micro.js"></script>
+</body>
+</html>

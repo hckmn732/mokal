@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Nom : lent</title>
+<style>body{font:15px system-ui;margin:20px} #vlist{height:120px;overflow:auto;border:1px solid #ccc} #vlist div{height:24px}</style></head><body>
+<p><button id="go">Charger</button></p><div id="slot"></div>
+<div id="vlist"><div id="spacer"></div></div>
+<p id="clock"></p><div id="big"></div>
+<script>
+window.clicked = [];
+window.goAt = 0;
+document.getElementById('go').onclick = () => {
+  window.goAt = performance.now();
+  setTimeout(() => { const b = document.createElement('button'); b.textContent = 'Apparu tôt'; b.onclick = () => window.clicked.push(['Apparu tôt', Math.round(performance.now() - window.goAt)]); document.getElementById('slot').append(b); }, 1500);
+  setTimeout(() => { const b = document.createElement('button'); b.textContent = 'Apparu tard'; b.onclick = () => window.clicked.push(['Apparu tard', Math.round(performance.now() - window.goAt)]); document.getElementById('slot').append(b); }, 3000);
+};
+// Virtual list: 1000 rows, only the visible ones exist.
+const v = document.getElementById('vlist'), sp = document.getElementById('spacer');
+sp.style.height = 1000 * 24 + 'px'; sp.style.position = 'relative';
+const draw = () => { sp.innerHTML = ''; const first = Math.floor(v.scrollTop / 24); for (let i = first; i < first + 6; i++) { const d = document.createElement('div'); d.style.cssText = `position:absolute;top:${i * 24}px`; d.innerHTML = `<button>Ligne ${i}</button>`; sp.append(d); } };
+v.onscroll = draw; draw();
+if (new URLSearchParams(location.search).get('big')) {
+  const big = document.getElementById('big'); let html = '';
+  for (let i = 0; i < 15000; i++) html += `<div><span>Élément ${i}</span> <a href="#">lien ${i}</a></div>`;
+  big.innerHTML = html;
+  setInterval(() => { document.getElementById('clock').textContent = new Date().toISOString(); }, 100);
+}
+</script></body></html>

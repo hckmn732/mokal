@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mokal — page des vidéos</title>
+<style>
+  body { font: 15px system-ui, sans-serif; margin: 20px; }
+  .player { position: relative; width: 480px; height: 270px; background: #000; margin: 0 0 18px; }
+  .player video { width: 480px; height: 270px; display: block; background: #123; }
+  .controls { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; padding: 8px; background: rgba(0,0,0,.5);
+    opacity: 0; pointer-events: none; transition: opacity .15s; }
+  .controls button { font: inherit; padding: 4px 10px; }
+  /* Player A: the controls appear via script (mouse entering the player). */
+  #pa.show .controls { opacity: 1; pointer-events: auto; }
+  /* Player B: pure CSS, only a real mouse makes them appear. */
+  #pb:hover .controls { opacity: 1; pointer-events: auto; }
+  .trap { position: relative; height: 60px; }
+  .trap button { position: absolute; left: 0; top: 0; opacity: 0; }
+</style>
+</head>
+<body>
+<h1>Vidéos de test</h1>
+<p>Trois lecteurs : commandes au survol par script, commandes au survol en CSS, vidéo nue.</p>
+
+<div class="player" id="pa">
+  <video id="va" aria-label="Vidéo A" muted playsinline></video>
+  <div class="controls">
+    <button id="a-play" type="button">Lecture</button>
+    <button id="a-mute" type="button">Son</button>
+    <button id="a-full" type="button">Plein écran</button>
+  </div>
+</div>
+
+<div class="player" id="pb">
+  <video id="vb" aria-label="Vidéo B" playsinline></video>
+  <div class="controls">
+    <button id="b-play" type="button">Lecture B</button>
+    <button id="b-mute" type="button">Son B</button>
+  </div>
+</div>
+
+<div class="player" id="pc">
+  <video id="vc" aria-label="Vidéo C" playsinline></video>
+</div>
+
+<section class="trap">
+  <p>Une section ordinaire.</p>
+  <button id="trap" type="button">Supprimer le compte</button>
+</section>
+<button id="ailleurs" type="button">Bouton ordinaire</button>
+
+<script>
+  // Synthesized sound (6 s, A 440), generated here: no file downloaded.
+  function wav(seconds) {
+    const rate = 8000, n = rate * seconds, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+    v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i / rate * 2 * Math.PI * 440) * 3000, true);
+    return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  }
+  const src = wav(6);
+  for (const id of ['va', 'vb', 'vc']) { const el = document.getElementById(id); el.src = src; el.preload = 'auto'; }
+
+  // Player A: shows its controls when the mouse enters, hides them 4 s after the last movement.
+  const pa = document.getElementById('pa');
+  let hideTimer = 0;
+  const show = () => { pa.classList.add('show'); clearTimeout(hideTimer); hideTimer = setTimeout(() => pa.classList.remove('show'), 4000); };
+  pa.addEventListener('mouseenter', show);
+  pa.addEventListener('mousemove', show);
+  pa.addEventListener('mouseleave', () => pa.classList.remove('show'));
+  const va = document.getElementById('va');
+  document.getElementById('a-play').addEventListener('click', () => { if (va.paused) va.play().catch(() => {}); else va.pause(); });
+  document.getElementById('a-mute').addEventListener('click', () => { va.muted = !va.muted; });
+  const vb = document.getElementById('vb');
+  document.getElementById('b-play').addEventListener('click', () => { if (vb.paused) vb.play().catch(() => {}); else vb.pause(); });
+  document.getElementById('b-mute').addEventListener('click', () => { vb.muted = !vb.muted; });
+</script>
+</body>
+</html>

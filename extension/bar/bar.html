@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mokal</title>
+  <link rel="stylesheet" href="bar.css">
+</head>
+<body>
+  <!-- Floating bar (part=bar), as in captures/maquette-barre-flottante.html: the brand, the
+       input, attach, dictation, Live, Send; the hint line under it. During a task it folds
+       into a compact form (what Mokal does, Stop). -->
+  <div id="fbar" class="fbar" hidden>
+    <form id="ask" class="bar" autocomplete="off" hidden>
+      <ul id="attach-list" class="attach-list" aria-label="Attachments of the discussion" data-i18n-aria-label="attach.listLabel" hidden></ul>
+      <span class="brand" aria-hidden="true"><svg class="logo-mark" viewBox="12 26 100 80" aria-hidden="true"><path fill="currentColor" d="M18 84 29 44Q34 29 46 36L64 57 81 37Q94 29 99 44L106 70 89 57Q85 54 80 59L67 75Q62 80 56 74L44 59Q42 57 40 61L31 87Q28 94 21 91Q16 89 18 84Z"/><path fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M79 72 102 89 92 91 98 100 93 103 87 94 81 100Z"/><path d="M89 69 91 63M96 73 101 69M100 78H106" stroke="currentColor" stroke-opacity=".7" stroke-width="5" stroke-linecap="round" fill="none"/></svg></span>
+      <textarea id="q" rows="1" data-i18n-placeholder="panel.barPlaceholder" placeholder="Ask Mokal…" data-i18n-aria-label="panel.barPlaceholder" aria-label="Ask Mokal…"></textarea>
+      <span id="status" class="status" role="status" hidden></span>
+      <button id="attach" type="button" class="ib" data-i18n-title="attach.add" title="Attach a file (or paste it, or drop it here)" data-i18n-aria-label="attach.add" aria-label="Attach a file (or paste it, or drop it here)">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg>
+      </button>
+      <input id="attach-input" type="file" multiple hidden>
+      <button id="mic" type="button" class="ib" data-i18n-title="panel.barMic" title="Dictate (the request leaves when you are done)" data-i18n-aria-label="panel.barMic" aria-label="Dictate (the request leaves when you are done)">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </button>
+      <button id="live" type="button" class="ib live" data-i18n-title="panel.barLive" title="Live: continuous voice conversation" data-i18n-aria-label="panel.barLive" aria-label="Live: continuous voice conversation">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 8h1.5M5 5v6M8 2.5v11M11 5v6M14 8h-1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button id="stop" type="button" class="send stop" hidden data-i18n-title="panel.barStop" title="Stop" data-i18n-aria-label="panel.barStop" aria-label="Stop"></button>
+      <button id="send" type="submit" class="send" data-i18n-title="panel.barSend" title="Send (Enter)" data-i18n-aria-label="panel.barSend" aria-label="Send (Enter)">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="quit" type="button" class="quit" data-i18n-title="page.barClose" title="Close Mokal (comes back with Alt+T or the panel)" data-i18n-aria-label="page.barClose" aria-label="Close Mokal (comes back with Alt+T or the panel)"></button>
+    </form>
+    <p id="err" class="err" role="status" hidden></p>
+    <p id="meta" class="meta" data-i18n="panel.barMeta">Enter to send · Shift+Enter for a new line</p>
+  </div>
+  <!-- Bubbles (part=bubbles): answers, steps, alerts; tokens in the last one. -->
+  <div id="bubbles" class="bubbles" aria-live="polite" hidden></div>
+  <script type="module" src="bar.js"></script>
+</body>
+</html>

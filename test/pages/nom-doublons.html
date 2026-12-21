@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Nom : doublons</title>
+<style>body{font:15px system-ui;margin:20px} td,th{padding:4px 10px} .cover{position:relative} .cover span{position:absolute;inset:0;background:#fff}</style></head><body>
+<table id="t"><tr><th>Produit</th><th></th><th></th></tr></table>
+<p><input aria-label="Rechercher" placeholder="Rechercher"> <button id="search">Rechercher</button></p>
+<p><button id="v1" disabled>Valider</button> <button id="v2">Valider</button></p>
+<p class="cover"><button id="hidden">Masqué</button><span></span></p>
+<script>
+window.clicked = [];
+const t = document.getElementById('t');
+for (const name of ['Chaise bleue', 'Table', 'Lampe', 'Tapis', 'Étagère']) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td>${name}</td><td><button>Modifier</button></td><td><button>Supprimer</button></td>`;
+  tr.querySelector('td:last-child button').onclick = () => { window.clicked.push('Supprimer ' + name); tr.remove(); };
+  t.append(tr);
+}
+document.getElementById('search').onclick = () => window.clicked.push('bouton Rechercher');
+document.getElementById('v2').onclick = () => window.clicked.push('Valider actif');
+window.rows = () => t.querySelectorAll('tr').length - 1;
+</script></body></html>

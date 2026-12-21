@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — commande</title>
+<style>body { font: 15px sans-serif; margin: 16px; } label { display: block; margin: 6px 0; }</style>
+<h1>Commande de test</h1>
+<form id="f" method="post" action="/pages/order.html">
+  <label>Nom <input id="name" name="name" autocomplete="off"></label>
+  <label>E-mail <input id="email" name="email" type="email" autocomplete="off"></label>
+  <label>Pays
+    <select id="pays" name="pays">
+      <option value="">— choisir —</option>
+      <option value="fr">France</option>
+      <option value="be">Belgique</option>
+      <option value="ch">Suisse</option>
+    </select>
+  </label>
+  <label><input id="lettre" type="checkbox" name="lettre"> Recevoir la lettre d'information</label>
+  <button id="recap-btn" type="button">Voir le récapitulatif</button>
+  <button id="send" type="submit">Envoyer la commande</button>
+</form>
+<p id="recap"></p>
+<p id="out"></p>
+<script>
+  // Test oracle: everything the page receives, and the submissions.
+  window.__events = [];
+  window.__submits = 0;
+  for (const t of ['click', 'input', 'change', 'submit']) {
+    document.addEventListener(t, (e) => window.__events.push({ type: t, target: e.target.id || e.target.nodeName, trusted: e.isTrusted }), true);
+  }
+  document.querySelector('#recap-btn').addEventListener('click', () => {
+    document.querySelector('#recap').textContent = 'Récapitulatif : ' + document.querySelector('#name').value;
+  });
+  document.querySelector('#f').addEventListener('submit', (e) => {
+    e.preventDefault();
+    window.__submits++;
+    const v = (id) => document.querySelector(id).value;
+    document.querySelector('#out').textContent = `Commande reçue : ${v('#name')} / ${v('#email')} / ${v('#pays')} / lettre=${document.querySelector('#lettre').checked ? 'oui' : 'non'}`;
+  });
+</script>
+</html>

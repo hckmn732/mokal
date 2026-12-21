@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Mokal — page de Drive</title>
+<style>
+  body { font: 15px sans-serif; margin: 16px; min-height: 1600px; }
+  iframe { display: block; width: 360px; height: 110px; border: 3px solid #999; margin: 12px 0; }
+  #vide { width: 300px; height: 120px; background: #eef; }
+  #bas { position: absolute; top: 1300px; left: 40px; }
+</style>
+<h1>Ce site n'écoute que les vrais clics</h1>
+<button id="show">Afficher le détail</button>
+<p id="detail"></p>
+<button id="msg">Ouvrir le message</button>
+<p id="after"></p>
+<label>Ton prénom <input id="prenom"></label>
+<div id="vide">Zone vide</div>
+<iframe id="meme" src="/pages/drive-frame.html" title="cadre même origine"></iframe>
+<iframe id="autre" title="cadre autre origine"></iframe>
+<button id="bas">Bouton tout en bas</button>
+<script>
+  // Test oracle: what the page receives, and whether it was trusted.
+  window.__ignored = 0;
+  window.__events = [];
+  window.__frames = [];
+  for (const t of ['click', 'input', 'pointerdown', 'keydown']) {
+    document.addEventListener(t, (e) => {
+      if (e.target?.tagName === 'MOKAL-CALQUE') return;
+      window.__events.push({ type: t, target: e.target.id || e.target.tagName, trusted: e.isTrusted });
+    }, true);
+  }
+  document.querySelector('#show').addEventListener('click', (e) => {
+    if (!e.isTrusted) { window.__ignored++; return; } // scripted click: silently ignored
+    document.querySelector('#detail').textContent = 'Détail affiché.';
+  });
+  document.querySelector('#bas').addEventListener('click', (e) => {
+    if (e.isTrusted) document.querySelector('#detail').textContent = 'Bas cliqué.';
+  });
+  document.querySelector('#msg').addEventListener('click', (e) => {
+    alert('Bonjour de la page');
+    document.querySelector('#after').textContent = 'Message fermé.';
+  });
+  document.querySelector('#autre').src = `http://127.0.0.2:${location.port}/pages/drive-frame.html`;
+  window.addEventListener('message', (e) => { if (e.data?.driveFrame) window.__frames.push(e.data); });
+</script>
+</html>

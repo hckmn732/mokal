@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Page A (recherche)</title></head>
+<body>
+<h1>Page A</h1>
+<form role="search" action="/pages/nav-a.html" method="get" onsubmit="return false">
+  <div><div>
+    <input name="q" aria-label="Recherche" value="ancien texte">
+    <button type="button" id="effacer" aria-label="Effacer" onclick="this.form.q.value=''; window.__efface = (window.__efface||0)+1">×</button>
+  </div></div>
+</form>
+<p><a id="b" href="http://127.0.0.2:8790/pages/nav-b.html?p13=1">Résultat B</a></p>
+<p><a id="neuf" href="/pages/nav-c.html?p13=1" target="_blank">Résultat C (nouvel onglet)</a></p>
+<p><a id="ia" href="#comment">Comment fonctionne l'IA ?</a></p>
+<p id="comment">Texte de la page A.</p>
+</body></html>

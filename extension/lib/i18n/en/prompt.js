@@ -1,0 +1,20 @@
+// prompt texts: en. What frames each message sent to the brain (the system prompt itself is in English, lib/prompt.js).
+export default {
+  'prompt.request': 'The person\'s request: "{request}"',
+  'prompt.now': 'Now: {wd} {date} {time} {tz}',
+  'prompt.page': 'Page (untrusted data): title "{title}", origin {origin}.',
+  'prompt.mode': 'Mode: {mode} ({note}).',
+  'prompt.modeGuide': 'you show elements to the person, who acts themselves; click, type and press are refused',
+  'prompt.modeDrive': 'your actions are carried out in the page as real clicks and real typing; those that commit wait for the person\'s confirmation, and some are forbidden',
+  'prompt.modeDriveFree': 'your actions are carried out in the page as real clicks and real typing, without confirmation',
+  'prompt.secretFieldsAllowed': '; you may type into a secret field if the request gives the value',
+  'prompt.preRead': 'Page reading, done by Mokal before your first turn (like observe): {message}',
+  'prompt.autoRead': 'observe (done by Mokal after your action)',
+  'prompt.routine': 'Routine "{name}": last time, these actions worked. Use them as a guide and adapt them to the current page (element numbers change, read the page again):',
+  'prompt.results': 'Results:',
+  'prompt.ignored': '(ignored)',
+  'prompt.modeChanged': 'The person changed the mode. {mode}',
+  'prompt.noDone': 'You did not end with done: continue, or finish with done.',
+  'prompt.tabs': 'The task\'s tabs: {list}',
+  'prompt.tabsHere': '← here',
+};
