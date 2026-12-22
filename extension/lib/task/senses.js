@@ -6,14 +6,12 @@ import { sleep } from '../util.js';
 import { startStream } from '../capture.js';
 import { modelTurn } from '../models/providers.js';
 import { sensesStart, sensesOn, sensesRead, sensesWait, prewatch, onReflex, noteReflex } from '../senses.js';
-import { dispatch } from './core.js';
-import { streamOptions, ensureEar, holdStream, releaseStream } from './vision.js';
+import { streamOptions, ensureEar, holdStream, releaseStream, getImageSpace, zoneShares, noteFreehand } from './vision.js';
 import { t } from '../i18n.js';
 import * as act from '../act.js';
 import * as overlay from '../overlay.js';
 import { keyRefusal, driveRefusal } from './actions.js';
-import { state } from './core.js';
-import { getImageSpace } from './vision.js';
+import { state, dispatch } from './core.js';
 import { zoneEndHint } from '../zone-rule.js';
 import { scopedExec } from '../scope.js';
 
@@ -56,9 +54,8 @@ export async function doSense(r, cmd) {
     const sp = getImageSpace();
     if (!sp?.w || sp.tabId !== tabId) return { ok: false, code: 'reflex_no_image', message: t('task.reflexZoneNoImage') };
     try { await startStream(tabId, streamOptions()); } catch (e) { return { ok: false, code: 'reflex_no_stream', message: t('task.reflexNoStream', { error: e.message }) }; }
-    const z = cmd.zone;
-    const zone = { x: z.x / sp.w, y: z.y / sp.h, w: z.w / sp.w, h: z.h / sp.h };
-    return runReflex(r, cmd, zone);
+    noteFreehand(r);
+    return runReflex(r, cmd, zoneShares(cmd.zone));
   }
   if (cmd.verb === 'reflex') {
     try { await startStream(tabId, streamOptions()); } catch (e) { return { ok: false, code: 'reflex_no_stream', message: t('task.reflexNoStream', { error: e.message }) }; }

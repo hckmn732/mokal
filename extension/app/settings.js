@@ -207,7 +207,6 @@ function renderSettings(v) {
   if (document.activeElement !== $('max-turns')) $('max-turns').value = String(s.maxTurns ?? 60);
   if (document.activeElement !== $('spend-alert')) $('spend-alert').value = String(s.spendAlert ?? 200000);
   $('ant-read').checked = s.anticipate?.preRead !== false;
-  $('ant-warm').checked = s.anticipate?.warmCache === true;
   $('ant-think').checked = s.anticipate?.thinkAhead === true;
   // Home rows: what each screen holds, in a few words.
   $('v-services').textContent = v.services?.length ? t('settings.servicesCount', { n: v.services.length }) : t('settings.toChoose');
@@ -372,7 +371,7 @@ $('mode-drive-no').addEventListener('click', () => { $('mode-consent').hidden = 
 // Guardrails: one switch each, changed here only, by hand (never by the brain or a page).
 const guardOn = (id) => !!lastView?.guards?.find((g) => g.id === id)?.on;
 // The mockup's order; a guardrail not listed here comes last.
-const GUARD_ORDER = ['confirmations', 'champsSecrets', 'noircirSecrets', 'sitesSensibles', 'ongletCache', 'accordDrive', 'accordsEnvoi', 'fichiers'];
+const GUARD_ORDER = ['confirmations', 'adresses', 'champsSecrets', 'noircirSecrets', 'sitesSensibles', 'ongletCache', 'accordDrive', 'accordsEnvoi', 'fichiers'];
 const guardRank = (id) => { const i = GUARD_ORDER.indexOf(id); return i < 0 ? 99 : i; };
 function renderGuards(v) {
   const list = $('guards-list');
@@ -406,9 +405,8 @@ function renderGuards(v) {
 $('image-size').addEventListener('change', () => queueSave({ image: $('image-size').value }, 0));
 $('fps').addEventListener('change', () => queueSave({ fps: Number($('fps').value) }, 0));
 $('ecoute-on').addEventListener('change', () => queueSave({ ecoute: $('ecoute-on').checked }, 0));
-// Anticipation (Dec 21 2026): the two that send before you submit are off by default.
+// Anticipation (Dec 21 2026): the one that sends before you submit is off by default.
 $('ant-read').addEventListener('change', () => queueSave({ anticipate: { preRead: $('ant-read').checked } }, 0));
-$('ant-warm').addEventListener('change', () => queueSave({ anticipate: { warmCache: $('ant-warm').checked } }, 0));
 $('ant-think').addEventListener('change', () => queueSave({ anticipate: { thinkAhead: $('ant-think').checked } }, 0));
 $('spend-alert').addEventListener('change', () => {
   const n = Number($('spend-alert').value);

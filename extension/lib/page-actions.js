@@ -293,6 +293,31 @@
   // A zero-size block is not skipped (display: contents, absolutely positioned
   // menu container). Limitation: a fixed-position element, sitting in a block
   // off screen and not declaring itself as a dialog, is missed.
+  // A tenth of the screen at least, counting only what shows on it.
+  const LARGE = 0.1;
+  const isLarge = (b, vw, vh) => {
+    const w = Math.min(b.right, vw) - Math.max(b.left, 0);
+    const h = Math.min(b.bottom, vh) - Math.max(b.top, 0);
+    return w > 0 && h > 0 && w * h >= LARGE * vw * vh;
+  };
+  // A large area that handles its own drags (a map, a board made of plain elements): it tells the
+  // browser so (touch-action: none) or calls itself an application. Looked for at nine points.
+  function ownGestures(vw, vh) {
+    let found = 0;
+    const seen = new Map();
+    const own = (el) => {
+      if (!seen.has(el)) seen.set(el, (el.getAttribute('role') === 'application' || getComputedStyle(el).touchAction === 'none') && isLarge(el.getBoundingClientRect(), vw, vh));
+      return seen.get(el);
+    };
+    for (const fy of [0.2, 0.5, 0.8]) {
+      for (const fx of [0.2, 0.5, 0.8]) {
+        let el = deepHit(vw * fx, vh * fy);
+        for (let i = 0; el && i < 8; i++, el = el.parentElement) if (own(el)) { found++; break; }
+      }
+    }
+    return found >= 2;
+  }
+
   function scan(vw, vh, { withState = false, withText = false } = {}) {
     elements.clear();
     const items = [];
@@ -300,6 +325,7 @@
     const parts = [];
     let size = 0;
     let truncated = false;
+    let surface; // a large area without readable elements (observation.js)
     const rects = new Map();
     const done = new WeakSet();
     const shown = new Map(); // parent of a text node -> readable?
@@ -401,6 +427,7 @@
       if (done.has(el) || isOverlay(el)) return;
       done.add(el);
       if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') iframes.push(el);
+      if (withState && el.tagName === 'CANVAS' && !surface && isLarge(rectOf(el), vw, vh) && el.checkVisibility() && getComputedStyle(el).pointerEvents !== 'none') surface = 'canvas';
       const how = commandKind(el, vw, vh);
       if (how) {
         const b = rectOf(el);
@@ -460,7 +487,8 @@
       element(el, false);
       walk(el, false);
     }
-    return { items, iframes, text: parts.join(' '), truncated };
+    if (withState && !surface && ownGestures(vw, vh)) surface = 'gestures';
+    return { items, iframes, text: parts.join(' '), truncated, surface };
   }
 
   // This frame's token, given to its parent so it knows which iframe it is.
@@ -506,7 +534,7 @@
     }
     const vw = innerWidth;
     const vh = innerHeight;
-    const { items, iframes: frameList, text, truncated } = scan(vw, vh, { withState: true, withText: true });
+    const { items, iframes: frameList, text, truncated, surface } = scan(vw, vh, { withState: true, withText: true });
     mutations = 0;
     last = snapshotKey();
     return {
@@ -516,9 +544,11 @@
       path: location.pathname,
       title: clean(document.title, 120),
       viewport: { w: vw, h: vh, scrollY: Math.round(scrollY), scrollHeight: document.documentElement.scrollHeight },
+      innerScroll: innerScroll(vw, vh) || undefined,
       items,
       text,
       textTruncated: truncated || undefined,
+      surface,
       frames: frames(frameList, vw, vh),
       ms: performance.now() - t0,
     };
@@ -836,7 +866,9 @@
   // then re-reads its state: "playing" is only reported if it really plays.
   async function mediaAct(n, op, arg) {
     const [el, err] = resolve(n);
-    if (err) return err;
+    return err || mediaOn(el, n, op, arg);
+  }
+  async function mediaOn(el, n, op, arg) {
     if (!(el instanceof HTMLMediaElement)) {
       return fail('not_a_media', T('page.notAMedia', { what: describe(el), n }));
     }
@@ -871,6 +903,29 @@
     if (!held) return fail('media_no_effect', T(kindKey('page.mediaNoEffect'), { op, n, state: mediaWordsOf(st) }));
     const stopped = op === 'unmute' && wasPlaying && !st.lecture ? T('page.mediaUnmutePaused') : '';
     return { ok: true, media: st, message: T(kindKey('page.mediaState'), { n, state: mediaWordsOf(st), extra: stopped }) };
+  }
+
+  // Live gestures (Dec 22 2026, lib/instant.js): the videos and sounds of this frame, with what
+  // tells which one "the video" is. Nothing about the page's content.
+  let gestureMedia = [];
+  function mediaFacts() {
+    const found = [];
+    const walk = (root) => {
+      found.push(...root.querySelectorAll('video,audio'));
+      for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot);
+    };
+    walk(document);
+    gestureMedia = found;
+    return found.map((el, i) => {
+      const r = el.getBoundingClientRect();
+      const shown = r.width >= 80 && r.height >= 45 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      const st = mediaState(el);
+      return { i, playing: st.lecture, muted: st.muet, shown, inView: shown && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth };
+    });
+  }
+  async function mediaGesture(i, op) {
+    const el = gestureMedia[i];
+    return el?.isConnected ? mediaOn(el, i + 1, op, null) : fail('element_gone', T('page.elementGone', { n: i + 1 }));
   }
 
   // Hover: targets the element's center (for a video, its whole player counts).
@@ -1007,6 +1062,17 @@
     const cs = getComputedStyle(e);
     return /(auto|scroll|overlay)/.test(cs.overflowY) && e.scrollHeight > e.clientHeight + 4;
   };
+  // A large block of the page that scrolls on its own (mail, chat, dashboard): looked for under the
+  // center of the screen and of its four quarters, without going through the whole page.
+  function innerScroll(vw, vh) {
+    for (const [x, y] of [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+      for (let e = deepHit(vw * x, vh * y); e; e = e.parentNode ?? e.host) {
+        if (e === document.body || e === document.documentElement) break;
+        if (e.clientWidth * e.clientHeight >= LARGE * vw * vh && canScroll(e)) return true;
+      }
+    }
+    return false;
+  }
   // The scrolling area: the page, otherwise the area under the center of the screen
   // (applications whose page does not scroll, but an inner panel does).
   function scroller() {
@@ -1034,7 +1100,7 @@
     const zone = page ? T('page.thePage') : describe(box);
     if (Math.abs(after - before) < 2) {
       const end = (dir === 'down' || dir === 'bottom') ? T('page.atBottom') : T('page.atTop');
-      return fail('scroll_failed', T('page.scrollNothing', { zone, end }));
+      return fail('scroll_failed', T('page.scrollNothing', { zone, end }), { room: Math.round(max) });
     }
     return { ok: true, zone, avant: Math.round(before), apres: Math.round(after), hauteur: Math.round(box.scrollHeight) };
   }
@@ -1287,6 +1353,8 @@
     prepareDrive,
     verifyDrive,
     mediaAct,
+    mediaFacts,
+    mediaGesture,
     hoverPrep,
     hoverScript,
     hoverAfter,

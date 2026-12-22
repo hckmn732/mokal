@@ -47,7 +47,7 @@ export function buildRequest({ cfg, key, system, messages, stripThinking = false
     model: cfg.model,
     max_tokens: MAX_TOKENS,
     stream: true,
-    // The system prompt is its own cache entry (Dec 21 2026): a warm-up (warmCache) prepares it.
+    // The system prompt is its own cache entry: a new discussion reads it back at once.
     system: [{ type: 'text', text: system, ...(cfg.minimal ? {} : { cache_control: { type: 'ephemeral' } }) }],
     messages: messages.map((m) => {
       let content = toContent(m);
@@ -79,18 +79,6 @@ export function buildRequest({ cfg, key, system, messages, stripThinking = false
   }
   if (betas.length) headers['anthropic-beta'] = betas.join(',');
   return { url: `${cfg.baseUrl}/v1/messages`, headers, body };
-}
-
-// Anticipation C (Dec 21 2026, opt-in): the system prompt written to the provider's cache before
-// you submit, with a request that writes at most one token, without thinking. Drained, not read.
-export async function warmCache({ cfg, key, system, signal, who }) {
-  const req = buildRequest({ cfg, key, system, messages: [{ role: 'user', parts: [{ text: '…' }] }] });
-  req.body.max_tokens = 1;
-  req.body.thinking = { type: 'disabled' };
-  delete req.body.output_config;
-  for await (const ev of parseSSE(streamText({ ...req, signal, who }))) {
-    if (ev.event === 'error') throw httpError(null, ev.data, who);
-  }
 }
 
 // One turn: yields the text in chunks; out receives the model's full message.

@@ -135,11 +135,13 @@ const panelWins = new Map(); // port token → side panel window
 const panelListeners = new Set();
 export const onPanelsChange = (fn) => { panelListeners.add(fn); return () => panelListeners.delete(fn); };
 export const panelWindowIds = () => new Set(panelWins.values());
-const panelsChanged = () => { for (const fn of panelListeners) { try { fn(); } catch { /* listener gone */ } } };
+// closed: the window whose panel has just been closed, if that is what changed.
+const panelsChanged = (closed = null) => { for (const fn of panelListeners) { try { fn(closed); } catch { /* listener gone */ } } };
 export function panelOpen(token, windowId) { panelWins.set(token, windowId); syncPills(); panelsChanged(); }
 export function panelClosed(token) {
+  const windowId = panelWins.get(token);
   if (!panelWins.delete(token)) return;
-  panelsChanged();
+  panelsChanged(windowId);
   // Card hover interrupted by the closing: the countdown restarts (the
   // pill shows the confirmation), instead of waiting forever.
   if (!panelWins.size) resumeHeldConfirm();

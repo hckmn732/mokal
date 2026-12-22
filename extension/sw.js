@@ -77,7 +77,7 @@ async function settingsCommand(m) {
       await tasks.clearHistory().catch(() => {});
       await tasks.forgetThreads().catch(() => {});
       catalog.forgetLists();
-      if (live.isLive()) live.stopLive('stopped');
+      live.stopLive('stopped'); // even a session this worker has lost track of
       voice.stopAll();
       const r = await settings.eraseAll();
       await clearAttachments({ key: true }).catch(() => {}); // lot 5B: the key goes with them
@@ -200,6 +200,7 @@ chrome.runtime.onConnect.addListener((port) => {
         case 'voices': result = { ok: true, ...(await voice.voiceView()) }; break;
         case 'live.start': result = await live.startLive({ windowId: m.windowId }); break;
         case 'live.stop': result = live.stopLive('stopped'); break;
+        case 'live.journal': result = { ok: true, text: await live.journalText() }; break;
         case 'attach.policy': case 'attach.list': case 'attach.add': case 'attach.remove':
           result = await tasks.attachCommand(m, Number.isInteger(m.tabId) ? m.tabId : null); break;
         default:
@@ -245,6 +246,7 @@ chrome.runtime.onConnect.addListener((port) => {
       if (m.cmd === 'run') result = await tasks.startTask({ id: crypto.randomUUID(), request: String(m.request ?? '').slice(0, 4000), windowId: tab.windowId, tabId: tab.id, source: 'barre' });
       else if (m.cmd === 'stop') result = tasks.stopTask('barre');
       else if (m.cmd === 'mic') result = await voice.toggle({ windowId: tab.windowId, source: 'barre' });
+      else if (m.cmd === 'mic.stop') result = await voice.stopTake({ cancel: m.cancel === true });
       else if (m.cmd === 'live') result = live.isLive() ? live.stopLive('stopped') : await live.startLive({ windowId: tab.windowId });
       else if (m.cmd === 'quit') result = await closeMokal(tab.id);
       else if (/^attach\.(policy|list|add|remove)$/.test(m.cmd)) result = await tasks.attachCommand(m, tab.id);
@@ -258,12 +260,28 @@ chrome.runtime.onConnect.addListener((port) => {
 // The × of the pill or of the bar: Mokal leaves every page; what runs on this tab stops,
 // and Live and dictation too ("stop completely").
 async function closeMokal(tabId) {
+  // The sound and the microphone first, and Live even if this worker (woken by the click) does
+  // not know of any session: the offscreen document may still hold one.
+  live.stopLive('stopped');
+  voice.stopAll(tasks.getState().task?.id);
   const r = await tasks.closeBars(tabId);
   if (r.stop) tasks.stopTask('barre');
-  if (live.isLive()) live.stopLive('stopped');
-  voice.stopAll();
   return { ok: true };
 }
+
+// Side panel closed (Dec 22 2026): what it was saying stops, and the Live session of its window
+// with it. A panel that only reloads is back within the delay: nothing changes. A task goes on
+// without a word (its pill stays in the page); the next request speaks again.
+const PANEL_BACK_MS = 800;
+tasks.onPanelsChange((closed) => {
+  if (closed == null) return;
+  setTimeout(() => {
+    if (tasks.panelWindowIds().has(closed)) return;
+    const task = tasks.getState().task;
+    voice.hush(task?.target?.windowId === closed ? task.id : null);
+    if (!live.isLive() || live.liveWindow() === closed) live.stopLive('stopped');
+  }, PANEL_BACK_MS);
+});
 // The pill's height, for its site, and its × (lib/page-bar.js, main frame of the tab only).
 chrome.runtime.onMessage.addListener((m, sender) => {
   if (sender.id !== chrome.runtime.id || !sender.tab || sender.frameId !== 0) return;

@@ -43,7 +43,7 @@ export { REACTION_MS, showCite, getLastExtractPayload } from './task/actions.js'
 export { answerGuide, guideDone } from './task/guide.js';
 export { undoLast, undoById, undoState } from './task/undo.js';
 export { setConfirmDelay, confirmDelay, answerConfirm, escapeInPage, holdConfirm } from './task/confirm.js';
-export { getState, subscribe, watch, init, panelOpen, panelClosed } from './task/core.js';
+export { getState, subscribe, watch, init, panelOpen, panelClosed, onPanelsChange, panelWindowIds } from './task/core.js';
 export { startBars, toggleBar, savePosition, closeBars } from './task/bar.js';
 export { answerMemo } from './task/memo.js';
 
@@ -203,7 +203,7 @@ async function startLocked({ id, request, windowId, source = 'panneau', mode = n
     hold: null, // pause waiting for your gesture (taking back control, restricted site)
     allowedSensitive: new Set(), // restricted sites you allowed for this task
     waited: 0, // time spent waiting for you (pause, confirmation), excluded from timers
-    // Continuous view (image every turn, from the first to the end).
+    // Continuous view: an image from the first turn, then after each turn that touched the page.
     // Dec 20 2026: always, for a model that sees; the page text for one that does not.
     continuous: rec ? rec.images : true,
   });

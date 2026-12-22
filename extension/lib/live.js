@@ -8,17 +8,27 @@
 //  - Nothing is sent before your consent for this recipient (continuous voice).
 //  - The voice only acts by asking Mokal for a task (mokal_task tool): same
 //    mode, same barrier, same confirmations as a typed request.
+//  - Simple gestures (mokal_quick, Dec 22 2026: scroll, play, pause, sound) run without the
+//    brain, from a closed list (lib/instant.js); any doubt becomes a task with the person's words.
 //  - Long tasks (Gemini, Fish): mokal_task answers "in progress" after 10 s and
 //    asks for mokal_wait, which waits at most 12 s, in a loop (the "relay",
 //    tested on Dec 19). If the task ends while nobody waits for it, Mokal pushes
 //    the result itself when the service allows it (OpenAI, Fish).
 //  - End: Stop, Esc×2, stop shortcut, Live button, silence, daily cap, or the service.
+//  - Journal (Dec 21 2026, lib/live-journal.js): what was said, each tool call and its answer;
+//    a turn where the person spoke and the voice answered without any tool is noted, and the
+//    panel offers to ask Mokal with the person's own words (never sent by itself).
 
 import { getSettings, liveRecipient, hasConsent, liveService, spentToday, addSpend } from './settings.js';
 import { ensureOffscreen } from './capture.js';
 import { t, getLang } from './i18n.js';
 import { CAPS, liveKey, openService, geminiCloser } from './live-services.js';
 import { scopedExec, inScope, outOfScopeMessage } from './scope.js';
+import { gesture, GESTURES } from './instant.js';
+import { BRAIN_NOTES } from './lines.js';
+import { journalStart, journalAdd, journalIgnored, journalText, hasJournal } from './live-journal.js';
+
+export { journalText };
 
 const TOOL_TASK_MAX_MS = 180000; // OpenAI: the answer may wait for the end of the task
 // Timings; the bench shortens them (test/voices.mjs), nothing else changes them.
@@ -27,6 +37,7 @@ export const liveTimings = {
   relayWaitMs: 12000, // mokal_wait waits at most this
   pushGraceMs: 1500, // a mokal_wait may still come before Mokal pushes the result
   costEveryMs: 15000,
+  noActionMs: 2500, // the voice answered and asked Mokal nothing for this long: noted
   silenceS: null, // null: the setting (30 s at least)
 };
 const STORE = 'liveSession';
@@ -45,19 +56,26 @@ export const wire = (tk) => {
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const getLiveState = () => ({ ...L });
 export const isLive = () => !!L.sessionId;
+export const liveWindow = () => (L.sessionId ? windowId : null);
 function setL(patch) {
   L = { ...L, ...patch, at: Date.now() };
   for (const fn of listeners) { try { fn(getLiveState()); } catch { /* panel closed */ } }
 }
 
-// Built when used, in the interface language (the voice answers in it).
-export const instructions = (caps = CAPS.openai) => [
+// Built when used, in the interface language (the voice answers in it). With the page's images
+// (Gemini), the voice is told it sees them but still cannot act: only mokal_task acts.
+export const instructions = (caps = CAPS.openai, { vision = false } = {}) => [
   'voice.liveInstrWho',
   'voice.liveInstrLang',
-  'voice.liveInstrTool',
-  'voice.liveInstrSees',
+  vision ? 'voice.liveInstrToolVision' : 'voice.liveInstrTool',
+  'voice.liveInstrOnlyTool',
+  'voice.liveInstrGesture',
+  vision ? 'voice.liveInstrSeesVision' : 'voice.liveInstrSees',
+  'voice.liveInstrNoRead',
   ...(caps.lateResult ? [] : ['voice.liveInstrRelay', 'voice.liveInstrNext']),
   'voice.liveInstrWait',
+  'voice.liveInstrQuick',
+  'voice.liveInstrShort',
   'voice.liveInstrCant',
   'voice.liveInstrPageText',
   'voice.liveInstrStop',
@@ -68,8 +86,14 @@ export const tools = (caps = CAPS.openai) => [
   {
     type: 'function',
     name: 'mokal_task',
-    description: t(caps.lateResult ? 'voice.liveToolTask' : 'voice.liveToolTaskRelay'),
+    description: `${t('voice.liveToolOnly')} ${t(caps.lateResult ? 'voice.liveToolTask' : 'voice.liveToolTaskRelay')}`,
     parameters: { type: 'object', properties: { request: { type: 'string', description: t('voice.toolParamRequest') } }, required: ['request'] },
+  },
+  {
+    type: 'function',
+    name: 'mokal_quick',
+    description: t('voice.toolQuick'),
+    parameters: { type: 'object', properties: { action: { type: 'string', enum: [...GESTURES], description: t('voice.toolParamAction') }, request: { type: 'string', description: t('voice.toolParamWords') } }, required: ['action', 'request'] },
   },
   ...(caps.lateResult ? [] : [{ type: 'function', name: 'mokal_wait', description: t('voice.toolWait'), parameters: noArgs }]),
   { type: 'function', name: 'mokal_follow', description: t('voice.toolFollow'), parameters: noArgs },
@@ -116,10 +140,13 @@ async function openLive({ windowId: w }) {
   const sessionId = crypto.randomUUID();
   windowId = w;
   relay = null;
-  setL({ status: 'connexion', sessionId, provider: svc.provider, listening: false, speaking: false, message: null, error: false, you: null, mokal: null, task: null, warn: null, cost: 0, startedAt: Date.now() });
-  const o = await openService(svc, pre.key, { instructions: instructions(caps), tools: tools(caps) });
-  if (!o.ok) { setL({ status: 'eteint', sessionId: null, message: o.message, error: true }); return o; }
+  setL({ status: 'connexion', sessionId, provider: svc.provider, listening: false, speaking: false, message: null, error: false, you: null, mokal: null, task: null, warn: null, noAction: null, cost: 0, startedAt: Date.now(), journal: true });
+  turn = null;
+  lastTurn = null;
   const vision = svc.provider === 'gemini' && !!svc.vision;
+  journalStart({ provider: svc.provider, model: svc.model, vision, hearsYou: caps.hearsYou !== false });
+  const o = await openService(svc, pre.key, { instructions: instructions(caps, { vision }), tools: tools(caps) });
+  if (!o.ok) { journalAdd('end', { code: o.code ?? 'live_failed', message: o.message }); setL({ status: 'eteint', sessionId: null, message: o.message, error: true }); return o; }
   current = { provider: svc.provider, caps, close: o.close ?? null, vision, startedAt: Date.now(), lastCostAt: null, cost: 0, cap: s.live.dailyCapUsd };
   // Session memory only (cleared with Chrome): a woken worker can still revoke the token.
   await chrome.storage.session.set({ [STORE]: { sessionId, provider: svc.provider, windowId: w, vision, revoke: o.revoke ?? null } }).catch(() => {});
@@ -137,6 +164,7 @@ async function openLive({ windowId: w }) {
   // mic is never left open behind an "off" state.
   if (r?.code === 'live_running') chrome.runtime.sendMessage({ target: 'offscreen', cmd: 'live-stop', why: 'stopped' }).catch(() => {});
   if (!r?.ok) {
+    journalAdd('end', { code: r?.code ?? 'live_failed', message: r?.message ?? null });
     if (L.sessionId === sessionId) setL({ status: 'eteint', sessionId: null, message: r?.message ?? t('voice.liveImpossible'), error: true });
     if (r?.code === 'mic_denied') chrome.tabs.create({ url: chrome.runtime.getURL('micro/micro.html') }).catch(() => {});
     await finish();
@@ -150,6 +178,9 @@ async function finish() {
   const c = current;
   current = null;
   relay = null;
+  clearTimeout(turnTimer);
+  turn = null;
+  lastTurn = null;
   clearInterval(costTimer);
   costTimer = null;
   clearInterval(visionTimer);
@@ -168,7 +199,9 @@ export function stopLive(why = 'stopped', message = null) {
     return { ok: true, rien: true };
   }
   const sessionId = L.sessionId;
-  setL({ status: 'eteint', sessionId: null, listening: false, speaking: false, message: message ?? t('voice.liveStopped'), error: why !== 'stopped' });
+  closeTurn();
+  journalAdd('end', { code: `live_${why}`, message: message ?? null });
+  setL({ status: 'eteint', sessionId: null, listening: false, speaking: false, noAction: null, message: message ?? t('voice.liveStopped'), error: why !== 'stopped' });
   chrome.runtime.sendMessage({ target: 'offscreen', cmd: 'live-stop', sessionId, why }).catch(() => {});
   finish();
   return { ok: true };
@@ -247,27 +280,92 @@ export function fromOffscreen(m, reply) {
 // A figure said by the voice while the result is not there yet: the panel warns.
 const SAYS_FIGURE = /\d/;
 
+// --- Turns: did the voice answer the person without asking Mokal anything? -----
+// A turn opens when the person speaks (or their words come in) and lasts until they speak
+// again. A turn where the voice answered with no tool call is noted in the journal; after
+// noActionMs the panel says so and offers the person's words as a request (never sent by
+// itself: small talk is not a task). Not counted: while a relayed task runs, after a result
+// Mokal pushed, or a voice that speaks before the person said anything.
+// Nor the answer to the voice's own question after a tool call ("is it playing?" "Yes." "Good."):
+// a follow-up, not a request (Dec 21 2026).
+// The first sound of the voice after your sentence or after a tool's answer has its line.
+let soundDue = false;
+let turn = null; // { you, voice, tool, pushed, noted, followUp, lastVoice }
+let turnTimer = null;
+let lastTurn = null; // { tool, asked }
+const ASKS = /[?？]\s*$/;
+function closeTurn() {
+  clearTimeout(turnTimer);
+  turnTimer = null;
+  if (turn && turn.voice && !turn.tool && !turn.pushed && !turn.noted && !turn.followUp) { turn.noted = true; journalAdd('noAction'); }
+  lastTurn = turn ? { tool: turn.tool || turn.pushed, asked: ASKS.test(turn.lastVoice ?? '') } : null;
+  turn = null;
+}
+function openTurn() {
+  closeTurn();
+  turn = { you: null, voice: false, tool: false, pushed: false, noted: false, followUp: !!(lastTurn?.tool && lastTurn.asked), lastVoice: '' };
+  if (L.noAction) setL({ noAction: null });
+}
+function voiceSpoke(text) {
+  if (turn) turn.lastVoice = String(text ?? '');
+  if (!turn || turn.tool || turn.pushed || turn.noted || turn.followUp) return;
+  if (relay && !relay.delivered) return;
+  turn.voice = true;
+  if (turnTimer) return;
+  const tu = turn;
+  turnTimer = setTimeout(() => {
+    turnTimer = null;
+    if (turn !== tu || tu.tool || tu.pushed || tu.noted || tu.followUp || !L.sessionId) return;
+    tu.noted = true;
+    journalAdd('noAction');
+    setL({ noAction: { you: tu.you } });
+  }, liveTimings.noActionMs);
+}
+
 function onState(m) {
   if (m.sessionId !== L.sessionId) return;
   switch (m.state) {
     case 'connexion': setL({ status: 'connexion' }); break;
-    case 'connecte': setL({ status: 'connecte', message: null, error: false, audio: m.audio }); startCost(); sendBusy(); break;
+    case 'connecte': journalAdd('connected'); setL({ status: 'connecte', message: null, error: false, audio: m.audio }); startCost(); sendBusy(); break;
     case 'ecoute': setL({ listening: true }); break;
     case 'sans_son': setL({ listening: false, message: m.message, error: true }); break;
-    case 'parle': setL({ speaking: true }); break;
+    case 'parle':
+      if (soundDue) { soundDue = false; journalAdd('sound'); }
+      setL({ speaking: true });
+      break;
     case 'ecoute_apres_parole': setL({ speaking: false }); break;
     case 'coupe': setL({ speaking: false, cuts: (L.cuts ?? 0) + 1 }); break;
-    case 'tu_parles': setL({ youSpeaking: Date.now() }); break;
-    case 'transcription_toi': setL({ you: m.text }); break;
+    case 'fin_parole': soundDue = true; journalAdd('speechEnd'); break;
+    case 'tu_parles':
+      soundDue = true;
+      openTurn();
+      if (current?.caps.hearsYou === false) journalAdd('youUnheard');
+      setL({ youSpeaking: Date.now() });
+      break;
+    case 'transcription_toi':
+      // Realtime services send the words after "speech started", sometimes after the answer began.
+      if (!turn || turn.you != null) openTurn();
+      turn.you = String(m.text ?? '');
+      journalAdd('you', { text: m.text });
+      setL({ you: m.text });
+      break;
     case 'transcription_mokal': {
       const early = relay && !relay.delivered && SAYS_FIGURE.test(m.text ?? '');
+      journalAdd('voice', { text: m.text });
+      voiceSpoke(m.text);
       setL({ mokal: m.text, ...(early ? { warn: t('voice.liveSpokeEarly') } : {}) });
       break;
     }
-    case 'erreur': setL({ message: m.message, error: true }); break;
+    case 'ignore': journalIgnored(m.counts); break;
+    case 'attente_coupee': journalAdd('cutWait'); break;
+    case 'service_state': journalAdd('state', { state: String(m.status ?? '?').slice(0, 40) }); break;
+    case 'shape': journalAdd('shape', { name: String(m.name ?? '?').slice(0, 60), shape: String(m.shape ?? '').slice(0, 600) }); break;
+    case 'erreur': journalAdd('error', { message: m.message }); setL({ message: m.message, error: true }); break;
     case 'fin':
+      closeTurn();
+      journalAdd('end', { code: m.code ?? null, message: m.message ?? null });
       if (m.code === 'mic_denied') chrome.tabs.create({ url: chrome.runtime.getURL('micro/micro.html') }).catch(() => {});
-      setL({ status: 'eteint', sessionId: null, listening: false, speaking: false, message: m.message, error: !['live_stopped'].includes(m.code), endCode: m.code });
+      setL({ status: 'eteint', sessionId: null, listening: false, speaking: false, noAction: null, message: m.message, error: !['live_stopped'].includes(m.code), endCode: m.code });
       finish();
       break;
     default:
@@ -289,7 +387,7 @@ function resultOf(ended) {
     mode: ended.mode,
     message: ended.outcome?.message ?? '',
     said: lines.filter((x) => x.result.say).map((x) => x.result.message),
-    refusals: lines.filter((x) => x.result.ok === false).map((x) => x.result.message).slice(0, 5),
+    refusals: lines.filter((x) => x.result.ok === false && !BRAIN_NOTES.has(x.result.code)).map((x) => x.result.message).slice(0, 5),
   };
 }
 
@@ -319,7 +417,24 @@ function delivered(ended) {
   return resultOf(ended);
 }
 
+// Every tool call and its answer go to the journal (page text read for the voice does not).
 async function onTool(m) {
+  const name = String(m.name ?? '?').slice(0, 60);
+  if (turn) turn.tool = true;
+  if (L.noAction) setL({ noAction: null });
+  const asked = String(m.args?.request ?? '');
+  journalAdd('tool', { name, request: name === 'mokal_task' ? asked : name === 'mokal_quick' ? `${String(m.args?.action ?? '?').slice(0, 40)} — ${asked}` : null });
+  const r = await runTool(m);
+  soundDue = true;
+  if (r?.ok === false) journalAdd('refused', { name, message: String(r.message ?? r.code ?? '').slice(0, 300) });
+  else {
+    const said = Array.isArray(r?.said) ? r.said.join(' ') : '';
+    journalAdd('result', { name, status: String(r?.status ?? 'ok'), message: String(r?.message || said || r?.title || r?.result || '').slice(0, 300) });
+  }
+  return r;
+}
+
+async function runTool(m) {
   if (m.sessionId !== L.sessionId || !tasks) return { ok: false, message: t('voice.liveSessionOver') };
   const caps = current?.caps ?? CAPS.openai;
   const task = tasks.getState().task;
@@ -347,14 +462,36 @@ async function onTool(m) {
     }
     case 'mokal_read':
       return readPage();
+    case 'mokal_quick': {
+      if (isRunning(task)) return busyRefusal();
+      const r = await runGesture(String(m.args?.action ?? ''));
+      if (m.sessionId !== L.sessionId) return { ok: false, message: t('voice.liveSessionOver') };
+      if (r.ok) return { ok: true, status: 'done', message: r.message };
+      if (!r.toModel) return { ok: false, status: 'refused', code: r.code, message: r.message };
+      if (!String(m.args?.request ?? '').trim() || r.unknown) return { ok: false, status: 'refused', message: t('voice.liveQuickNoWords') };
+      return askTask(m, caps);
+    }
     case 'mokal_task':
-      break;
+      return askTask(m, caps);
     default:
       return { ok: false, message: t('voice.unknownTool', { name: String(m.name) }) };
   }
+}
+
+const busyRefusal = () => ({ ok: false, status: 'refused', message: t('voice.liveTaskBusy'), next_action: t('voice.liveNextBusy') });
+
+// A simple gesture on the tab shown. Held back like the voice's page reading: a sensitive or
+// unreadable page goes to the task, which asks the person.
+function runGesture(action) {
+  if (!GESTURES.includes(action)) return { ok: false, toModel: true, unknown: true };
+  const held = async (tab) => !(await tasks.liveSensitive?.(tab.id, new URL(tab.url).origin).catch(() => null))?.ok;
+  return gesture(action, { windowId, mode: tasks.getState().mode, held });
+}
+
+async function askTask(m, caps) {
   const request = String(m.args?.request ?? '').trim().slice(0, 2000);
   if (!request) return { ok: false, message: t('voice.emptyRequest') };
-  if (isRunning(task)) return { ok: false, status: 'refused', message: t('voice.liveTaskBusy'), next_action: t('voice.liveNextBusy') };
+  if (isRunning(tasks.getState().task)) return busyRefusal();
   const id = `live-${m.callId ?? crypto.randomUUID()}`;
   setL({ task: request, warn: null });
   const r = await tasks.startTask({ id, request, windowId, source: 'live' });
@@ -405,11 +542,13 @@ function onTasks(st) {
   if (!L.sessionId) return;
   sendBusy();
   const tk = st.task;
+  if (L.noAction && isRunning(tk)) setL({ noAction: null });
   if (!relay || relay.delivered || tk?.id !== relay.taskId || isRunning(tk)) return;
   const r = relay;
   setTimeout(() => {
     if (relay !== r || r.delivered || r.waiters > 0 || !L.sessionId) return;
     r.delivered = true;
+    if (turn) turn.pushed = true;
     if (!current?.caps.push) return; // Gemini: no text during a session; the panel shows the result
     const res = resultOf(tk);
     const text = t('voice.livePushResult', { result: ([res.message, ...res.said].filter(Boolean).join(' ').slice(0, 1500) || res.status).replace(/[\s.]+$/, '') });
@@ -432,7 +571,7 @@ function onTasks(st) {
     if (key) close = geminiCloser(saved.revoke.base, saved.revoke.id, saved.revoke.token, key);
   }
   current = { provider: saved.provider, caps: CAPS[saved.provider] ?? CAPS.openai, close, vision: !!saved.vision, startedAt: Date.now(), lastCostAt: saved.lastCostAt ?? Date.now(), cost: 0, cap: s.live.dailyCapUsd };
-  setL({ status: st.open ? 'connecte' : 'connexion', sessionId: saved.sessionId, provider: saved.provider });
+  setL({ status: st.open ? 'connecte' : 'connexion', sessionId: saved.sessionId, provider: saved.provider, journal: await hasJournal() });
   if (current.caps.perMin > 0) { costTimer = setInterval(() => countCost(), liveTimings.costEveryMs); countCost(); }
   startVision();
 })();

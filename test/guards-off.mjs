@@ -3,7 +3,6 @@
 // end: form submitted and password written without confirmation or pause,
 // consents granted automatically, Reading and Capture, banner, Guardrails card.
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { sleep } from './cdp.mjs';
 import { setup, teardown, tab, extIdForPath } from './harness.mjs';
 import { openDiscussion } from './discussion.mjs';
@@ -27,7 +26,7 @@ try {
   await T(`await t.settings.setSettings({ provider: 'anthropic', anthropic: { baseUrl: ${J(server.url('/anthropic'))}, model: 'mokal-script' } });
     await t.keys.saveKey('anthropic', ${J(TEST_KEYS.anthropic)}); return true;`);
   const view = await T('return t.settings.publicView();');
-  check('0. Vue des réglages : huit garde-fous éteints (lot 10 : « fichiers »), accords du modèle et de Drive donnés d\'office', view.guards.length === 8 && view.guards.every((g) => !g.on) && view.consented === true && view.drive.consented === true, { g: view.guards, c: view.consented, d: view.drive });
+  check('0. Vue des réglages : neuf garde-fous éteints (lot 10 : « fichiers », 22 déc. : « adresses »), accords du modèle et de Drive donnés d\'office', view.guards.length === 9 && view.guards.every((g) => !g.on) && view.consented === true && view.drive.consented === true, { g: view.guards, c: view.consented, d: view.drive });
 
   const pageT = await tab(b, server.url('/pages/form.html'));
   await sleep(1200);
@@ -47,7 +46,7 @@ try {
   await F("f.querySelector('#mode-choice input[value=drive]').click(); return true;");
   await sleep(500);
   const modeBack = await T('return t.tasks.getState().mode;');
-  // Guardrails card: seven switches, all off; turning one on saves it, off again.
+  // Guardrails card: nine switches, all off; turning one on saves it, off again.
   const gCard = await F("return [...f.querySelectorAll('#guards-list [data-guard] input')].map((i) => i.checked);");
   await F("f.getElementById('guard-confirmations').click(); return true;");
   await sleep(600);
@@ -60,8 +59,8 @@ try {
   check('4. Mode dans Réglages › Mode (plus dans la discussion) : Guide / Drive, Drive par défaut, gardé dans les réglages ; plus de réglage de vue',
     ui0.card === true && !ui0.vue && !box.hidden && !box.vueHere && box.checked === 'drive' && box.labels.join('/') === 'Guide/Drive'
       && modeAfter === 'drive' && modeSaved === 'drive' && modeBack === 'drive', { ui0, box, modeAfter, modeSaved, modeBack });
-  check('4b. Carte Garde-fous : huit interrupteurs éteints ; « confirmations » s\'allume et s\'éteint, enregistré',
-    gCard?.length === 8 && gCard.every((c) => !c) && gOn === true && gOff === false, { gCard, gOn, gOff });
+  check('4b. Carte Garde-fous : neuf interrupteurs éteints ; « confirmations » s\'allume et s\'éteint, enregistré',
+    gCard?.length === 9 && gCard.every((c) => !c) && gOn === true && gOff === false, { gCard, gOn, gOff });
   const banner = await A("return [...document.querySelectorAll('[role=note]')].map((n) => n.textContent).join(' | ');");
   check('5. Bandeau : « garde-fous éteints » (l\'état réel)', /garde-fous éteints/i.test(banner), { banner });
   const page = (expr) => T(`return t.page(${tabId}, ${J(expr)});`);
@@ -95,11 +94,12 @@ try {
       { status: r1.x?.status, code: r1.x?.code, out, paused: r1.paused, confirm: r1.confirmSeen, lines: r1.lines });
   }
 
-  // 3. Continuous view (always, Dec 20 2026): image from the first turn, then on every turn.
+  // 3. Continuous view (always, Dec 20 2026): image from the first turn, then after each action.
+  // Dec 22 2026: a turn that did nothing on the page takes no image, and says so.
   const r3 = await runTask([`type #${n('Nom')} "Bob"`, 'say "deux"', 'done']);
   const imgs = r3.reqs.map((q) => q.images?.length ?? 0);
-  check('3. Vue continue : image au premier tour, et une ligne « Vue continue » à chaque tour',
-    r3.x?.status === 'terminee' && imgs[0] === 1 && r3.reqs.every((q) => /Vue continue/.test(q.lastText ?? '')),
+  check('3. Vue continue : image au premier tour et après une action ; « Pas de nouvelle image » après un tour sans action',
+    r3.x?.status === 'terminee' && imgs[0] === 1 && r3.reqs.length === 3 && r3.reqs.slice(0, 2).every((q) => /Vue continue/.test(q.lastText ?? '')) && imgs[2] === 0 && /Pas de nouvelle image/.test(r3.reqs[2].lastText ?? ''),
     { status: r3.x?.status, code: r3.x?.code, imgs, texts: r3.reqs.map((q) => (q.lastText ?? '').slice(-200)) });
 
   // 6. Senses (phase 26): reflex clicks the red dots at the stream's pace; watch

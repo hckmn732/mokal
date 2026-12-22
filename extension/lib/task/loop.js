@@ -5,12 +5,13 @@
 import * as overlay from '../overlay.js';
 import { providerLabel } from '../settings.js';
 import * as act from '../act.js';
-import { trimOldImages } from '../images-trim.js';
-import { parseLine, ACTION_VERBS, SHAPE_VERBS, NAV_VERBS, WRITE_VERBS, XY_VERBS, ToolSyntax, LineJoiner, STOPS_REST, bareVerbHint } from '../lines.js';
+import { trimOldImages, imagesMax } from '../images-trim.js';
+import { weighInput, splitInput } from '../input-mix.js';
+import { parseLine, ACTION_VERBS, SHAPE_VERBS, NAV_VERBS, WRITE_VERBS, XY_VERBS, ToolSyntax, LineJoiner, STOPS_REST, leavesPageAlone, bareVerbHint } from '../lines.js';
 import { state, run, dispatch, finishRun } from './core.js';
 import { armPage } from './page.js';
 import { doNavigate, doTab, tabsLine } from './navigation.js';
-import { REACTED_SETTLE_MS, streamOptions, lap, look, zoomShot, filmShot, visionOn, visionActive, autoImage, captureList, showReading, noteImage, imagePart, secretKinds, getLastImage } from './vision.js';
+import { REACTED_SETTLE_MS, streamOptions, lap, look, zoomShot, filmShot, visionOn, visionActive, viewOnTarget, autoImage, pageTouched, captureList, showReading, noteImage, imagePart, secretKinds, getLastImage, keepsMoving } from './vision.js';
 import { locate, byName } from './locate.js';
 import { doStep } from './guide.js';
 import { undoLast } from './undo.js';
@@ -27,6 +28,8 @@ import { startStream } from '../capture.js';
 import { modelTurn } from '../models/providers.js';
 import { LineSplitter } from '../models/sse.js';
 import { resultsMessage } from '../prompt.js';
+import { partsFor, giveParts } from '../prompt-parts.js';
+import { doubtfulValue } from '../reading-check.js';
 import { brainName } from '../brand.js';
 import { buildOpening, firstObservation, readKeyOf } from './opening.js';
 import { takePreRead, takeSpec, adoptImage, follow } from '../anticipate-run.js';
@@ -117,11 +120,21 @@ async function runStep(r, cmd) {
       if (result.ok) visionOn(r);
       break;
     }
-    case 'zoom':
-      result = !r.images ? { ok: false, code: 'images_disabled', message: t('task.noImagesZoom') }
-          : await zoomShot(r.target, cmd);
+    case 'zoom': {
+      if (!r.images) {
+        result = { ok: false, code: 'images_disabled', message: t('task.noImagesZoom') };
+        break;
+      }
+      // An image like another: same restraint on a sensitive page as look (Dec 22 2026).
+      const lo = getLastObservation();
+      const mine = lo?.tabId === r.target.tabId;
+      if (!(await sensitiveOk(r, mine ? lo.obs.origin : r.target.origin, mine ? secretKinds(lo) : []))) return { cmd, result };
+      result = await zoomShot(r.target, cmd);
       break;
+    }
     case 'say':
+      result = doubtInSay(r, cmd);
+      if (result) break;
       // What Mokal says stays in the panel (bubbles): no more subtitles on the page,
       // which hid its content (phase 21).
       result = { ok: true, message: cmd.text, say: true };
@@ -189,6 +202,7 @@ async function runStep(r, cmd) {
       result = await doStep(r, cmd);
       break;
     case 'clickxy':
+    case 'aim':
     case 'dblclickxy':
     case 'drag':
     case 'keys':
@@ -210,6 +224,9 @@ async function runStep(r, cmd) {
       break;
     case 'remember':
       result = await doRemember(r, cmd);
+      break;
+    case 'help':
+      result = { ok: true, message: t('task.helpGiven') };
       break;
     case 'files':
       result = await doFiles(r, cmd);
@@ -240,21 +257,36 @@ async function runStep(r, cmd) {
     result = { ok: true, classe: result.classe, message: t('task.clickedNewTab', { n: cmd.n }) };
   }
   // An action happened: the next read will wait for the page to be ready.
-  if (result?.ok && !result.sansEffet && (ACTION_VERBS.has(cmd.verb) || WRITE_VERBS.has(cmd.verb) || NAV_VERBS.has(cmd.verb) || XY_VERBS.has(cmd.verb) || cmd.verb === 'scroll' || cmd.verb === 'step')) {
+  if (result?.ok && !result.sansEffet && !result.aiming && (ACTION_VERBS.has(cmd.verb) || WRITE_VERBS.has(cmd.verb) || NAV_VERBS.has(cmd.verb) || XY_VERBS.has(cmd.verb) || cmd.verb === 'scroll' || cmd.verb === 'step')) {
     r.acted = true;
+    pageTouched();
     r.navAt = performance.now();
   }
   // Time spent waiting for you (pause, confirmation) counts in no clock.
   const verif = result?.verifMs ?? 0;
   const ms = Math.max(0, performance.now() - t0 - (r.waited - w0) - verif);
   // A requested wait ("wait") is not work: it does not count in "act".
-  if (cmd.verb !== 'wait') dispatch({ type: 'clock.add', clock: ['observe', 'look', 'zoom'].includes(cmd.verb) ? 'observer' : 'agir', ms });
+  if (cmd.verb !== 'wait') dispatch({ type: 'clock.add', clock: ['observe', 'look', 'zoom'].includes(cmd.verb) || result?.aiming ? 'observer' : 'agir', ms });
   if (verif) dispatch({ type: 'clock.add', clock: 'verifier', ms: verif });
   if (NOT_DONE.has(result?.code)) (r.notDone ??= []).push(result);
   // Lot 8: a judged step carries the judge's answer in the log (service, verdict, code, reason, ms).
   if (r.judgeNote) { if (result) result = { ...result, juge: r.judgeNote }; r.judgeNote = null; }
   dispatch({ type: 'step.end', result });
   return { cmd, result };
+}
+
+// The brain reads images: a value about to be said that the page does not hold, while it holds one
+// very close (lib/reading-check.js), is kept back once per task: the brain corrects it, or writes
+// the same line again. null: say it.
+function doubtInSay(r, cmd) {
+  if (!r.images || r.sayDoubted) return null;
+  const lo = getLastObservation();
+  if (lo?.tabId !== r.target.tabId) return null;
+  const { title, text, items } = lo.obs;
+  const d = doubtfulValue(cmd.text, [title, text, ...items.flatMap((i) => [i.name, i.value])], state.task?.request ?? '');
+  if (!d) return null;
+  r.sayDoubted = true;
+  return { ok: false, code: 'say_doubtful', message: t('task.sayDoubtful', d) };
 }
 
 // The number for a name (click/hover "name"); null if the task stopped meanwhile.
@@ -322,7 +354,7 @@ const RETRY_DELAYS_MS = [2000, 6000, 15000];
 // Tests only: shorter waits.
 export const setRetryDelays = (ms) => { RETRY_DELAYS_MS.splice(0, RETRY_DELAYS_MS.length, ...ms); };
 // After these commands, the rest of the turn waits until the brain has seen the result.
-const WAITS_RESULT = new Set(['observe', 'look', 'zoom', 'hover', 'watch', 'prewatch', 'reflex', 'film']);
+const WAITS_RESULT = new Set(['observe', 'look', 'zoom', 'hover', 'watch', 'prewatch', 'reflex', 'film', 'help']);
 
 // Real model: each line runs as soon as it is complete, while
 // the stream continues. After observe or look, the rest of the turn is shown but not
@@ -392,10 +424,10 @@ async function openConversation(r) {
   if (pre.result?.preRead) dispatch({ type: 'task.anticipated', read: true });
   const observation = firstObservation(pre.result, getLastObservation(), r.continuous);
   // Anticipation D: the first turn prepared while you typed, kept only for exactly this.
-  const { used: spec, dropped } = takeSpec({ request: state.task.request, tabId: r.target.tabId, mode: state.task.mode, readKey: readKeyOf(observation), conv: r.convNew ? null : r.conv });
+  const { used: spec, dropped } = takeSpec({ request: state.task.request, tabId: r.target.tabId, mode: state.task.mode, ...readKeyOf(observation), conv: r.convNew ? null : r.conv });
   if (spec) dispatch({ type: 'task.anticipated', think: 'used' });
   else if (dropped) dispatch({ type: 'task.anticipated', think: 'dropped', droppedTokens: dropped.tokens });
-  const built = spec ?? await buildOpening({ conv: r.conv, request: state.task.request, mode: state.task.mode, target: state.task.target, observation, routine: state.task.routine });
+  const built = spec ?? await buildOpening({ conv: r.conv, request: state.task.request, mode: state.task.mode, target: state.task.target, observation, routine: state.task.routine, ultra: r.settings?.image === 'ultra' });
   const convo = built.convo;
   r.priorRequests = built.priorRequests; // lot 8: the judge reads your words, word for word
   r.startOrigin ??= r.target?.origin;
@@ -409,6 +441,7 @@ async function openConversation(r) {
   const att = await attachmentParts(r.conv, policyFor({ images: r.images, provider: r.settings?.provider }))
     .catch(() => ({ parts: [], tokens: 0, dropped: [] }));
   r.attach = att.parts;
+  r.attachTokens = att.tokens;
   if (att.dropped.length) dispatch({ type: 'task.note', code: 'attach_dropped', message: t('task.attachDropped', { names: att.dropped.join(', ') }) });
   if (att.tokens && !(await attachCostOk(r, att.tokens))) return null;
   if (run !== r || signal.aborted) return null;
@@ -421,6 +454,7 @@ async function openConversation(r) {
       await sleep(1200, signal).catch(() => {});
       const heard = sensesRead({ all: true });
       opening.parts[0].text += `\n${t('task.listeningOn')}${heard ? `\n${heard}` : ''}`;
+      giveParts(opening, convo, ['video']);
     } catch (e) {
       opening.parts[0].text += `\n${t('task.listeningFailed', { error: e.message })}`;
     }
@@ -491,8 +525,13 @@ async function readTurn(r, convo, turn, addClock) {
     dispatch({ type: 'usage.live', sortie: (thinkChars + liveChars) / 3.5 });
   };
   let turnOut = 0; // output tokens of this turn, as reported
+  let weights = null; // what this turn sends, by origin (log)
   const out = {
-    onUsage: (u) => { turnOut += u.sortie ?? 0; dispatch({ type: 'usage.add', ...u }); },
+    onUsage: (u) => {
+      turnOut += u.sortie ?? 0;
+      const mix = u.tour ? splitInput(weights, (u.entree ?? 0) + (u.cacheLu ?? 0) + (u.cacheEcrit ?? 0)) : null;
+      dispatch({ type: 'usage.add', ...u, ...(mix && { mix }) });
+    },
     onThinking: (n) => { thinkChars += n; live(); },
   };
   const split = new LineSplitter();
@@ -519,8 +558,11 @@ async function readTurn(r, convo, turn, addClock) {
   let waiting = true;
   overlay.effect(r.target.tabId, 0, 'capsule', [{ title: t('task.sentTo', { who }), busy: true, ms: 30000 }]).catch(() => {});
   const stopWaiting = () => { if (!waiting) return; waiting = false; overlay.effect(r.target.tabId, 0, 'capsule', [null]).catch(() => {}); };
-  // Old page images become a mention (2.4): more than 8, only the last 2 stay.
-  trimOldImages(convo, { max: 8, keep: 2, placeholder: t('task.imageTrimmed') });
+  // Old page images become a mention (2.4): too many for their size, only the last 2 stay.
+  trimOldImages(convo, { max: imagesMax(r.settings.image, r.settings.provider), keep: 2, placeholder: t('task.imageTrimmed') });
+  const sent = state.task ?? {};
+  weights = weighInput({ system: r.system, convo, first: r.first, attachTokens: r.attachTokens,
+    imageTokens: sent.imagesSent ? sent.imagesTokens / sent.imagesSent : 0 });
   try {
     // Turn 1 prepared in advance (anticipation D): its stream, already started.
     const spec = r.spec;
@@ -666,8 +708,14 @@ function lineRunner(r, turn) {
     if (!(await targetOk(r))) return;
     const { cmd, result } = await step(r, line);
     if (signal.aborted) return;
+    if (!leavesPageAlone(cmd.verb, result)) turn.touched = true;
+    // The brain got something else done: its next close-ups are a new search (task/actions.js).
+    if (result?.ok && cmd.verb !== 'scroll' && !leavesPageAlone(cmd.verb, result)) r.checks = 0;
+    // Another extension's frame in the page: Chrome will refuse every action the same way.
+    // The task ends here, with the reason, instead of letting the brain try again.
+    if (result?.code === 'drive_foreign_frame') { finishRun(r, 'echec', result.code, result.message); return; }
     if (result?.code === 'line_invalid') turn.invalid = true;
-    if (XY_VERBS.has(cmd.verb) && result?.ok) r.unseenDraw = true;
+    if (XY_VERBS.has(cmd.verb) && result?.ok && !result.aiming) r.unseenDraw = true;
     if ((cmd.verb === 'look' || cmd.verb === 'zoom') && result?.ok) r.unseenDraw = false;
     // Review D2: no image possible (images off, sensitive page refused, capture failed):
     // done is no longer held, or a drawing task would run to the turn limit.
@@ -679,9 +727,10 @@ function lineRunner(r, turn) {
     if (again) item.message += ` ${t('task.repeatNoEffect', { count: again })}`;
     if ((cmd.verb === 'observe' || (cmd.verb === 'hover' && result?.lu)) && result?.ok && !result.inchange) item.payload = getLastObservation()?.payload;
     if (cmd.verb === 'extract' && result?.ok && r.extractPayload) item.payload = r.extractPayload;
+    if (cmd.verb === 'help' && result?.ok) item.part = cmd.topic; // not a payload: that would pass for a page reading
     if (cmd.verb === 'files' && result?.ok && result.list) item.payload = result.list; // lot 10
     if (cmd.name && result?.lecture) item.payload = result.lecture; // name not found: the page as it is now
-    if ((cmd.verb === 'look' || cmd.verb === 'zoom' || (cmd.verb === 'film' && result?.strip)) && result?.ok) {
+    if ((cmd.verb === 'look' || cmd.verb === 'zoom' || result?.aiming || (cmd.verb === 'film' && result?.strip)) && result?.ok) {
       item.image = imagePart(getLastImage());
       if (item.image) noteImage(result);
     }
@@ -700,7 +749,8 @@ function lineRunner(r, turn) {
     }
     turn.items.push(item);
     // A hover by name lets the next lines run (written by name, they wait for what it reveals).
-    if (WAITS_RESULT.has(cmd.verb) && !(cmd.verb === 'hover' && cmd.name && result?.ok)) turn.waitResult = true;
+    // A click under check, a sentence kept back: the brain answers first.
+    if ((WAITS_RESULT.has(cmd.verb) && !(cmd.verb === 'hover' && cmd.name && result?.ok)) || result?.aiming || result?.code === 'say_doubtful') turn.waitResult = true;
     // Done: the task stops right away, which also cuts the stream.
     if (cmd.verb === 'done') finishDone(r);
   };
@@ -745,18 +795,30 @@ async function nextMessage(r, turn, lastMode) {
     // are those of the previous reading (the results said "the new reading follows").
     items.push({ line: t('prompt.autoRead'), message: t('task.noReadViewOn') });
   }
-  // Phase 22: view on, an automatic image (unless `look` just took one).
-  const auto = items.some((it) => it.image) ? null : await autoImage(r, items);
+  // Dec 22 2026: no image when the brain already has it: no line of the turn touched the page and
+  // its list of elements, read again, has not moved. 0.2 to 0.3 s saved per such turn.
+  const still = r.continuous && !turn.touched && !r.unseenDraw && !items.some((it) => it.payload || it.image) && viewOnTarget(r);
+  let list = still ? await captureList(r) : null;
   if (run !== r || signal.aborted) return null;
-  const list = r.continuous && !items.some((it) => it.payload) ? await captureList(r) : '';
+  // Phase 22: view on, an automatic image (unless `look` just took one).
+  const auto = list?.same ? { text: t('task.autoImageSkipped') } : items.some((it) => it.image) ? null : await autoImage(r, items);
+  if (run !== r || signal.aborted) return null;
+  list ??= r.continuous && !items.some((it) => it.payload) ? await captureList(r) : { text: '' };
   if (run !== r || signal.aborted) return null;
   const heard = sensesOn() ? sensesRead() : '';
   const tabs = await tabsLine(r);
   if (run !== r || signal.aborted) return null;
   const text = resultsMessage({ items, mode: state.task.mode, modeChanged: state.task.mode !== lastMode, noDone: !turn.waitResult && !turn.failedAt })
-    + (tabs ? `\n${tabs}` : '') + (auto ? `\n${auto.text}` : '') + (list ? `\n${list}` : '') + (heard ? `\n${heard}` : '');
+    + (tabs ? `\n${tabs}` : '') + (auto ? `\n${auto.text}` : '') + (list.text ? `\n${list.text}` : '') + (heard ? `\n${heard}` : '');
   const parts = [{ text }];
   for (const it of items) if (it.image) parts.push(it.image);
-  if (auto?.image) { parts.push(auto.image); r.unseenDraw = false; }
-  return { role: 'user', parts };
+  if (auto?.image) parts.push(auto.image);
+  // Screen unchanged after the gesture: the brain is told so, it has seen the result. Without this,
+  // a click with no visible effect had its done refused turn after turn (Dec 22 2026).
+  if (auto?.image || auto?.same) r.unseenDraw = false;
+  // The parts of the instructions this page calls for, unless the discussion already holds them.
+  const lo = getLastObservation();
+  const obs = lo?.tabId === r.target.tabId ? lo.obs : null;
+  const wanted = partsFor({ mode: state.task.mode, obs, moving: keepsMoving(r.target.tabId), listening: sensesOn() });
+  return giveParts({ role: 'user', parts }, r.convo, wanted, items.map((it) => it.part).filter(Boolean));
 }

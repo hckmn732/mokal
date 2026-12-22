@@ -23,7 +23,8 @@ import { liveSlot } from './services.js';
 const DEADLINE_MS = 15000;
 
 export const CAPS = {
-  openai: { adapter: 'realtime', lateResult: true, push: 'system', perMin: 0, vision: false },
+  // hearsYou: false = the session does not ask for a transcription of the person (the journal says so).
+  openai: { adapter: 'realtime', lateResult: true, push: 'system', perMin: 0, vision: false, hearsYou: false },
   fish: { adapter: 'realtime', lateResult: false, push: 'user', perMin: 1.2 / 60, vision: false },
   gemini: { adapter: 'gemini', lateResult: false, push: null, perMin: 0.09, perMinVision: 0.105, vision: true },
 };

@@ -36,6 +36,7 @@ export const PROVIDERS = {
 };
 
 const FPS = [5, 15, 30, 60, 120];
+const IMAGE_SIZES = ['ultra', 'econome', 'standard'];
 export const DEFAULTS = {
   // By default, Anthropic with your API key. The Demo (nothing sent) and the
   // other providers remain available.
@@ -87,15 +88,15 @@ export const DEFAULTS = {
   // default (A3, Dec 20 2026). The view is always continuous for a model that sees.
   ecoute: false,
   // Size of the images sent to the brain (phase 25): standard (1024 px) or
-  // econome (640 px, tighter changed area).
+  // econome (640 px, tighter changed area); ultra (200 tokens at most, small texts drawn larger).
   image: 'econome',
   // Way of acting, kept when Chrome closes (review A6): Drive by default (Q6).
   mode: 'drive',
   // Turn limit of a task (Q36): 20 to 200.
   maxTurns: 60,
   welcomed: false, // first-launch card seen (R2)
-  // Anticipation (Dec 21 2026): page read in advance (local), and two opt-ins that send before you
-  // submit: the provider's cache prepared, the first turn prepared while you type (lib/anticipate.js).
+  // Anticipation (Dec 21 2026): page read in advance (local), and one opt-in that sends before you
+  // submit: the first turn prepared while you type (lib/anticipate.js).
   anticipate: anticipateSettings({}),
   spendAlert: 200000, // lot 7: pause after this many full-price tokens in one task (0: never)
   // Lot 8: security judge. Off until you tick it (decision 10); observe: answers logged only
@@ -183,7 +184,7 @@ async function readSettings() {
     fps: FPS.includes(s.fps) ? s.fps : DEFAULTS.fps,
     lang: LANG_CHOICES.includes(s.lang) ? s.lang : DEFAULTS.lang,
     ecoute: s.ecoute === true,
-    image: ['standard', 'econome'].includes(s.image) ? s.image : DEFAULTS.image,
+    image: IMAGE_SIZES.includes(s.image) ? s.image : DEFAULTS.image,
     mode: MODES.includes(s.mode) ? s.mode : DEFAULTS.mode,
     maxTurns: Number.isInteger(s.maxTurns) && s.maxTurns >= TURNS_MIN && s.maxTurns <= TURNS_MAX ? s.maxTurns : DEFAULTS.maxTurns,
     anticipate: anticipateSettings(s),
@@ -428,7 +429,7 @@ export async function setSettings(patch) {
     next.guards = { ...next.guards, ...patch.guards };
   }
   if (patch.image !== undefined) {
-    if (!['standard', 'econome'].includes(patch.image)) return { ok: false, code: 'unknown_image_size', message: t('settings.errImageSize', { value: String(patch.image) }) };
+    if (!IMAGE_SIZES.includes(patch.image)) return { ok: false, code: 'unknown_image_size', message: t('settings.errImageSize', { value: String(patch.image) }) };
     next.image = patch.image;
   }
   if (patch.blocked !== undefined) {

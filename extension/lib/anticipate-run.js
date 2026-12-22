@@ -10,24 +10,21 @@ import { isActive } from './state.js';
 import { getSettings, recipient } from './settings.js';
 import { observe, getLastObservation } from './observe.js';
 import { pinTarget } from './target.js';
-import { preflight, modelTurn, warmPrompt } from './models/providers.js';
+import { preflight, modelTurn } from './models/providers.js';
 import { configureVision, look, getLastImage, imagePart, secretKinds, getImageSpace, restoreImageSpace, noteImage } from './task/vision.js';
 import { buildOpening, firstObservation, readKeyOf } from './task/opening.js';
 import { anticipateSettings, preReadUsable, specUsable, speculateNow } from './anticipate.js';
 import { sensitivity } from './gate.js';
 import { guard } from './guards.js';
 import { attachmentParts, policyFor } from './attach.js';
-import { systemPrompt, notesBlock } from './prompt.js';
-import { getNotes } from './notes.js';
 import { t } from './i18n.js';
 import { inScope } from './scope.js';
+import { warmComposer } from './capture.js';
 
 const norm = (s) => String(s ?? '').trim();
 let preRead = null; // { tabId, url, at, result, lo }
 let spec = null; // the answer being prepared (one at a time)
 let specCount = 0; // prepared answers for the request being typed
-let lastWarm = 0;
-let warmState = null; // { ok, message } of the last cache warm-up, for the next task's log
 const dropped = { n: 0, tokens: 0 }; // prepared answers thrown away since the last task
 
 export async function signal({ tabId, text = '' } = {}) {
@@ -37,6 +34,7 @@ export async function signal({ tabId, text = '' } = {}) {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab) return { ok: false, code: 'no_page' };
   if (!(await inScope(tab))) return { ok: true, skipped: 'scope' }; // nothing read out of Mokal's scope
+  if (s.image === 'ultra') warmComposer().catch(() => {});
   const words = norm(text);
   if (!words) specCount = 0; // a new request begins
   if (spec && norm(spec.request) !== words) dropSpec();
@@ -45,8 +43,6 @@ export async function signal({ tabId, text = '' } = {}) {
     const fresh = preReadUsable(preRead, { tabId, url: tab.url }) && preRead.lo === getLastObservation() && Date.now() - preRead.at < 5000;
     if (!fresh) await readAhead(tab);
   }
-  // C. The provider's cache prepared, at most every 4 minutes (it lasts 5).
-  if (a.warmCache && s.provider === 'anthropic' && Date.now() - lastWarm > 240000) await warmAhead(s);
   // D. The first turn prepared on the text so far.
   if (a.thinkAhead && speculateNow({ on: true, text: words, idleMs: Infinity, taskActive: false, inFlight: !!spec, count: specCount })) await thinkAhead(s, tab, words);
   return { ok: true };
@@ -58,13 +54,6 @@ async function readAhead(tab) {
     const result = await observe(pinTarget(tab), { force: true });
     if (result?.ok) preRead = { tabId: tab.id, url: tab.url, at: Date.now(), result, lo: getLastObservation() };
   } catch { /* no access: the task will say so */ }
-}
-
-async function warmAhead(s) {
-  if (!(await preflight(s)).ok) return;
-  lastWarm = Date.now();
-  const system = systemPrompt() + notesBlock(await getNotes());
-  warmState = await warmPrompt(s, { system }).then(() => ({ ok: true }), (e) => ({ ok: false, message: String(e?.message ?? e) }));
 }
 
 async function thinkAhead(s, tab, request) {
@@ -83,8 +72,8 @@ async function thinkAhead(s, tab, request) {
   const mode = state.mode;
   const target = { ...pinTarget(tab), title: tab.title ?? '' };
   const observation = firstObservation(preRead.result, lo, images);
-  const { convo, system, priorRequests } = await buildOpening({ conv, request, mode, target, observation });
-  const sp = { request, tabId: tab.id, mode, readKey: readKeyOf(observation), conv, at: Date.now(), convo, system, priorRequests, image: null };
+  const { convo, system, priorRequests } = await buildOpening({ conv, request, mode, target, observation, ultra: s.image === 'ultra' });
+  const sp = { request, tabId: tab.id, mode, ...readKeyOf(observation), conv, at: Date.now(), convo, system, priorRequests, image: null };
   // Continuous view: the first message carries the page image, taken now.
   if (images) {
     configureVision(s);
@@ -152,10 +141,6 @@ export function takeSpec(ask) {
   if (thrown) {
     dispatch({ type: 'task.note', code: 'anticipate_dropped', message: t('task.anticipateDropped', { n: thrown.n, tokens: thrown.tokens }) });
     dropped.n = 0; dropped.tokens = 0;
-  }
-  if (warmState) {
-    dispatch({ type: 'task.note', code: 'anticipate_warm', message: warmState.ok ? t('task.anticipateWarmOk') : t('task.anticipateWarmFailed', { error: warmState.message }) });
-    warmState = null;
   }
   return { used, dropped: thrown };
 }

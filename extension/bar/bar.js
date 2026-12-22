@@ -1,12 +1,14 @@
 // Mokal — floating bar and bubbles (lot 4; drawn as in captures/maquette-barre-flottante.html),
 // shown in frames of the page while the side panel is closed. One page, two parts (?part=bar | bubbles), one port to the worker
 // ("bar"): it only acts on the tab the frame sits in (checked by the worker).
+import { BRAIN_NOTES } from '../lib/lines.js';
 import { t, setLang, getLang, applyDom, SPEECH_LOCALE } from '../lib/i18n.js';
 import { tk } from '../lib/util.js';
 import { LOGO_MARK } from '../lib/logo.js';
 import { plainText } from '../lib/markdown.js';
 import { attachUi, bindAttachInputs } from '../app/attach-ui.js';
 import { fitInput } from '../app/fit-input.js';
+import { dictatedText } from '../app/dictated-text.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -49,7 +51,7 @@ function connect() {
   port = chrome.runtime.connect({ name: 'bar' });
   port.onMessage.addListener((m) => {
     if (m.type === 'state') { state = m.state; (part === 'bar' ? renderBar : renderBubbles)(); }
-    if (m.type === 'voice') { voiceState = m.voice; if (part === 'bar') renderBar(); }
+    if (m.type === 'voice') { voiceState = m.voice; if (part === 'bar') { renderDictated(); renderBar(); } }
     if (m.type === 'live') { liveState = m.live; if (part === 'bar') renderBar(); }
     if (m.type === 'reply') { pending.get(m.id)?.(m.result); pending.delete(m.id); }
     if (m.type === 'hide') parent.postMessage({ mokalBar: 'hide' }, '*');
@@ -95,7 +97,7 @@ function showErr(text) {
   document.body.classList.toggle('has-err', !!text);
   postHeight();
 }
-const STATUS_KEYS = { observe: 'panel.doObserve', look: 'panel.doObserve', click: 'panel.doClick', type: 'panel.doType', fill: 'panel.doFill', press: 'panel.doPress', scroll: 'panel.doScroll', open: 'panel.doOpen', back: 'panel.doBack', forward: 'panel.doForward', extract: 'panel.doExtract' };
+const STATUS_KEYS = { observe: 'panel.doObserve', look: 'panel.doObserve', click: 'panel.doClick', type: 'panel.doType', fill: 'panel.doFill', press: 'panel.doPress', scroll: 'panel.doScroll', open: 'panel.doOpen', back: 'panel.doBack', forward: 'panel.doForward', extract: 'panel.doExtract', help: 'panel.doHelp' };
 // What Mokal is doing, in a few words: the line running, otherwise "thinking".
 function doing(task) {
   if (task.status === 'en_pause') return t('panel.barPaused');
@@ -105,6 +107,15 @@ function doing(task) {
     if (STATUS_KEYS[verb]) return t(STATUS_KEYS[verb]);
   }
   return t('panel.barThinking');
+}
+// What you are saying is written in the bar's box (the visible tab of the window only). A request
+// that could not start stays there, with the reason.
+const dictated = part === 'bar' ? dictatedText($('q'), { send, changed: () => grow() }) : null;
+function renderDictated() {
+  const v = voiceState;
+  const had = dictated.active();
+  dictated.render(v, v.windowId === windowId && document.visibilityState === 'visible');
+  if (had && !v.partial && v.pending?.text && !$('q').value) { $('q').value = v.pending.text; grow(); showErr(v.message); }
 }
 let wasBusy = false;
 // Lot 5B: the same attachments as the panel (the port knows the tab).
@@ -169,6 +180,7 @@ if (part === 'bar') {
   });
   $('ask').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (dictated.submit(voiceState)) return;
     const request = ta.value.trim();
     if (!request) return;
     $('send').disabled = true;
@@ -213,8 +225,7 @@ document.addEventListener('pointerdown', (e) => {
 // (230 words a minute + 1.5 s, between 2.5 and 15 s), paused while the mouse is on it.
 // A pause that waits for you stays until it is lifted. Tokens under the last bubble.
 const MAX = 3;
-const STEP_KEYS = { observe: 'panel.doObserve', click: 'panel.doClick', type: 'panel.doType', fill: 'panel.doFill', press: 'panel.doPress', scroll: 'panel.doScroll', open: 'panel.doOpen', back: 'panel.doBack', forward: 'panel.doForward', extract: 'panel.doExtract', look: 'panel.doObserve' };
-const QUIET = new Set(['line_ignored']);
+const STEP_KEYS = { observe: 'panel.doObserve', click: 'panel.doClick', type: 'panel.doType', fill: 'panel.doFill', press: 'panel.doPress', scroll: 'panel.doScroll', open: 'panel.doOpen', back: 'panel.doBack', forward: 'panel.doForward', extract: 'panel.doExtract', look: 'panel.doObserve', help: 'panel.doHelp' };
 let seen = { taskId: null, steps: 0, paused: null, ended: false };
 const readMs = (text) => Math.max(2500, Math.min(15000, (String(text).split(/\s+/).filter(Boolean).length / 230) * 60000 + 1500));
 
@@ -337,7 +348,7 @@ function renderBubbles() {
     const verb = String(s.line).split(/\s/)[0];
     const r = s.result;
     if (verb === 'say' && r.ok) bubble(plainText(r.message), 'reply', { title: 'Mokal' }); // small bubbles: plain text
-    else if (!r.ok && !QUIET.has(r.code)) bubble(r.message, 'alert err', { title: t('panel.bubImpossible'), icon: '✕' });
+    else if (!r.ok && !BRAIN_NOTES.has(r.code)) bubble(r.message, 'alert err', { title: t('panel.bubImpossible'), icon: '✕' });
     else if (r.ok && STEP_KEYS[verb]) bubble(t(STEP_KEYS[verb]), 'step', { icon: '✓' });
   }
   const pauseKey = task.status === 'en_pause' ? `${task.pause?.code}` : null;

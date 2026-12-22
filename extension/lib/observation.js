@@ -12,6 +12,9 @@ import { t } from './i18n.js';
 
 const shift = (r, dx, dy) => [r[0] + dx, r[1] + dy, r[2], r[3]];
 
+const OUTSIDE_PX = 40; // less than a line or two: a margin, not content
+const goesOn = (v) => (v?.scrollHeight ?? 0) - (v?.h ?? 0) > OUTSIDE_PX; // pixels above and below the screen
+
 // frames: [{ frameId, result }] as returned by chrome.scripting (allFrames).
 export function compose(frames) {
   // Mokal's own frames (the floating bar and its bubbles) are not part of the page.
@@ -26,9 +29,16 @@ export function compose(frames) {
   const texts = [];
   const nonLus = [];
   const { w: vw, h: vh } = top.result.viewport;
+  // A large area without readable elements, here or in a frame that is itself large.
+  let surface;
+  let innerScroll = false; // content goes on inside a block, or inside a large frame
+  const LARGE = 0.1; // of the screen, as in page-actions.js
 
   const visit = (f, dx, dy, clip) => {
     placed.add(f);
+    const seen = !clip || clip[2] * clip[3] >= LARGE * vw * vh;
+    if (seen && f.result.surface && surface !== 'canvas') surface = f.result.surface;
+    if (seen && (f.result.innerScroll || (f !== top && goesOn(f.result.viewport)))) innerScroll = true;
     for (const it of f.result.items) {
       const r = shift(it.r, dx, dy);
       // Outside the visible part of the iframe or the screen band: ignored.
@@ -67,6 +77,8 @@ export function compose(frames) {
     textTruncated: results.some((f) => f.result.textTruncated) || undefined,
     cadresLus: results.length - 1,
     nonLus,
+    surface,
+    innerScroll: innerScroll || undefined,
     map,
   };
 }
@@ -100,12 +112,14 @@ function itemLine(it) {
   return parts.join(' ');
 }
 
-export function format(obs) {
+// heights: false leaves out the heights of the screen and of the page: to compare two readings made
+// before and after Chrome's debugging bar, which takes 56 px from the page (task/opening.js).
+export function format(obs, { heights = true } = {}) {
   const lines = [
     `<page_non_fiable origine="${safe(obs.origin)}">`,
     t('worker.obsDataNotInstructions'),
     t('worker.obsTitle', { title: safe(obs.title) }),
-    t('worker.obsScreen', { w: obs.viewport.w, h: obs.viewport.h, y: obs.viewport.scrollY, height: obs.viewport.scrollHeight }),
+    t('worker.obsScreen', { w: obs.viewport.w, h: heights ? obs.viewport.h : '', y: obs.viewport.scrollY, height: heights ? obs.viewport.scrollHeight : '' }),
     t('worker.obsElements'),
     ...obs.items.map(itemLine),
   ];
@@ -118,18 +132,19 @@ export function format(obs) {
 
 // Capture mode: the image shows the page; the brain only receives the
 // elements visible on screen, without the page text or the links. The #N numbers
-// stay those of the full read (same clicks).
-export function formatCompact(obs) {
+// stay those of the full read (same clicks). The last line says whether the page goes on outside
+// the screen: if not, a question is answered from the image, with no turn spent asking for the text.
+export function formatCompact(obs, { heights = true } = {}) {
   const vh = obs.viewport.h;
   const shown = obs.items.filter((it) => !it.r || (it.r[1] + it.r[3] > 0 && it.r[1] < vh));
   const line = (it) => itemLine({ ...it, lien: undefined, r: undefined, name: it.name && it.name.length > 70 ? `${it.name.slice(0, 69)}…` : it.name });
   return [
     `<page_non_fiable origine="${safe(obs.origin)}">`,
     t('worker.obsDataShort'),
-    t('worker.obsTitleScreen', { title: safe(obs.title), w: obs.viewport.w, h: vh, y: obs.viewport.scrollY, height: obs.viewport.scrollHeight }),
+    t('worker.obsTitleScreen', { title: safe(obs.title), w: obs.viewport.w, h: heights ? vh : '', y: obs.viewport.scrollY, height: heights ? obs.viewport.scrollHeight : '' }),
     t('worker.obsVisibleElements', { shown: shown.length, total: obs.items.length }),
     ...shown.map(line),
-    t('worker.obsTextNotAttached'),
+    t(goesOn(obs.viewport) || obs.innerScroll ? 'worker.obsTextGoesOn' : 'worker.obsTextAllShown'),
     '</page_non_fiable>',
   ].join('\n');
 }

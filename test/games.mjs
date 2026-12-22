@@ -44,6 +44,8 @@
 //      become the placeholder text; with 8 nothing changes; texts are left as they were.
 //  I2. Old images, in a task: 10 turns that each bring an image; no request carries more than 8
 //      images, and the one after the 9th carries 2 again, with the placeholder.
+//      (Dec 22 2026: the limit follows the size of the images, 12 in Standard, 30 in Thrifty, 50 in Ultra
+//      thrifty; played here in Standard, with 14 images.)
 //  Z1. Local rule (2.1): reflex zone X Y W H key "Space" for 8, on a runner in a frame of another
 //      origin: Mokal jumps by itself when a block enters the zone; at least 3 blocks passed,
 //      no crash, and the task ends with how many presses it made.
@@ -452,12 +454,12 @@ try {
   await sleep(500);
   await T(`await t.tasks.resetThread(${S.tb.id}); return true;`);
   await S.page('(document.getElementById("tick").click(), true)'); // the clock keeps the image changing
-  x = await S.run([...Array(10).fill('look\n'), 'done\n'], 90000);
+  x = await S.run([...Array(14).fill('look\n'), 'done\n'], 90000);
   await S.page('(document.getElementById("tick").click(), true)');
   const counts = scripted.requests.map((q) => (J(q.body ?? {}).match(/"type":"image"/g) ?? []).length);
-  const after = counts.findIndex((c, i) => i > 0 && counts[i - 1] >= 8 && c === 2);
+  const after = counts.findIndex((c, i) => i > 0 && counts[i - 1] === 12 && c === 2);
   const holder = after > 0 && /image retirée/.test(J(scripted.requests[after].body ?? {}));
-  check('I2. Dix images dans une tâche : jamais plus de 8 par requête, puis 2 avec la mention', Math.max(...counts) <= 8 && after > 0 && holder, { counts, holder, status: x?.status });
+  check('I2. Quatorze images dans une tâche (Standard) : jamais plus de 12 par requête, puis 2 avec la mention', Math.max(...counts) <= 12 && after > 0 && holder, { counts, holder, status: x?.status });
 
   // --- Z1, Z2: local rule ---------------------------------------------------------
   const R = await open('game-host.html?g=runner-frame.html&anon=1');

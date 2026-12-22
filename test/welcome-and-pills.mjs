@@ -11,7 +11,7 @@ import { sleep } from './cdp.mjs';
 import { setup, teardown, tab, ROOT, extIdForPath } from './harness.mjs';
 import { buildTestExtension } from './build.mjs';
 import { openDiscussion } from './discussion.mjs';
-import { TEST_KEYS, sug, PORT } from './server.mjs';
+import { TEST_KEYS, sug } from './server.mjs';
 
 const J = JSON.stringify;
 const results = [];

@@ -57,7 +57,7 @@ test('le modèle connaît press et scroll, et la règle des CAPTCHA', () => {
   const system = systemPrompt('fr');
   assert.match(system, /press #N "key"/);
   assert.match(system, /scroll down/);
-  assert.match(system, /CAPTCHA\) is never solved/);
+  assert.match(system, /CAPTCHA is never solved/);
 });
 
 test('barrière : refuser les cookies n\'engage pas (essai réel, Météo-France)', () => {

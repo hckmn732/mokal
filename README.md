@@ -63,10 +63,10 @@ Each turn, Mokal reads the page: its visible text and a numbered list of the ele
 ## Ready before you finish
 
 <p align="center">
-  <img src="docs/images/ready-before-you-finish.gif" alt="While you type, dictate or talk in Live, Mokal already reads the page on your device. Optional: warm the model's cache and think ahead during a pause in your typing. Instant voice commands need no model. Nothing is done on the page before you send." width="100%">
+  <img src="docs/images/ready-before-you-finish.gif" alt="While you type, dictate or talk in Live, Mokal already reads the page on your device. Optional: think ahead during a pause in your typing. Instant voice commands need no model. Nothing is done on the page before you send." width="100%">
 </p>
 
-Mokal does the groundwork while you are still typing or speaking. Reading the page ahead is on by default and stays on your computer. Warming the model's cache and thinking ahead during a pause in your typing send data early, so they are off by default: turn them on in **Settings**. Whatever is prepared, nothing happens on the page before you send.
+Mokal does the groundwork while you are still typing or speaking. Reading the page ahead is on by default and stays on your computer. Thinking ahead during a pause in your typing sends data early, so it is off by default: turn it on in **Settings**. Whatever is prepared, nothing happens on the page before you send.
 
 ## Safety
 
@@ -74,16 +74,17 @@ Mokal does the groundwork while you are still typing or speaking. Reading the pa
   <img src="docs/images/how-mokal-keeps-you-safe.gif" alt="How Mokal keeps you safe: the brain only proposes; Mokal's own engine re-reads the element in the page and decides on your device to allow, confirm or refuse, with an optional AI judge that can only make things stricter. Committing actions wait for your yes; no answer means refused." width="100%">
 </p>
 
-Mokal acts for you, so its protections are **switches you can see**, in **Settings › Safety › Guardrails**. Only your hand can change them: never the brain, a page or the MCP gateway. A new installation starts with all eight on.
+Mokal acts for you, so its protections are **switches you can see**, in **Settings › Safety › Guardrails**. Only your hand can change them: never the brain, a page or the MCP gateway. A new installation starts with all nine on.
 
 > **With the guardrails off, Mokal clicks, types, sends and buys without asking.** When all of them are off, the panel shows a red banner and the icon a red "OFF" badge.
 
 <details>
-<summary><b>The eight guardrails</b></summary>
+<summary><b>The nine guardrails</b></summary>
 
 | Guardrail | When it is on |
 |---|---|
-| Confirmations | Mokal asks before anything that commits you: submitting a form, paying, publishing, deleting, opening an address nothing pointed to. No answer means no. |
+| Confirmations | Mokal asks before anything that commits you: submitting a form, paying, publishing, deleting. No answer means no. |
+| New addresses | Mokal asks before opening an address that neither your request nor the page gives: a trapped page can push the brain to choose one. Works with confirmations on. |
 | Hidden tab | On a tab you are not looking at, Mokal waits for you before anything that commits you. |
 | Secret fields | Mokal refuses to type into a password, card or code field. |
 | Sensitive sites | On a sensitive page (bank, health, secret field) and on sites you listed, Mokal pauses and asks first. |
@@ -105,19 +106,19 @@ Starting values: `extension/lib/features.js`.
 - **Two modes.** **Drive** (the default) makes real clicks and key presses through Chrome's debugger. **Guide** shows each step on the page in a card and you do it yourself. See [Modes](#modes).
 - **Works in its own tab group.** By default Mokal reads and acts only in the tabs of its "Mokal" tab group. See [Where Mokal works](#where-mokal-works).
 - **Sees the page.** Page text and numbered elements, images from a live stream of the tab, and a short "film" of what changed on screen.
-- **Talks and listens.** Spoken replies, dictation, and short voice commands (back, scroll down, new tab…) that run without the model.
+- **Talks and listens.** Spoken replies, dictation (the text appears in the box while you speak), and short voice commands (back, scroll down, new tab…) that run without the model.
 - **Live.** A continuous voice conversation that can hand real tasks to Mokal, through OpenAI Realtime, Gemini Live or Fish Audio.
-- **Guardrails you can see.** Eight switches, all on in a new installation, plus an optional security judge. See [Safety](#safety).
+- **Guardrails you can see.** Nine switches, all on in a new installation, plus an optional security judge. See [Safety](#safety).
 - **Remembers, if you want.** Short notes about you (kept only when you click **Keep it**), a history, and routines: save a finished task and run it again with one click.
 - **Attachments and files.** Give Mokal images, text, Office files or PDF (with Claude), and let it attach a file from one folder you chose to a page.
-- **Prepares while you type.** The page is read as soon as you focus the request box, on this computer only. Two other forms of anticipation send data early and are off by default.
+- **Prepares while you type.** The page is read as soon as you focus the request box, on this computer only. A second option, off by default, also starts preparing the answer while you type: it sends your draft early.
 - **Fast gestures for games.** Held keys, and a local "zone" rule that presses a key when something enters an area of the screen, without asking the brain each time.
 - **MCP gateway.** An MCP client on your computer can ask Mokal for tasks, under the same rules. See [MCP gateway](#mcp-gateway).
 
 ## Using Mokal
 
 - **The panel.** Type or dictate a request. You see each step live and can stop at any time.
-- **Panel closed.** A small pill sits on the pages Mokal may use. Click it, or press **Alt+T**, to open a floating input bar. Answers and alerts appear as bubbles.
+- **Panel closed.** A small pill sits on the pages Mokal may use. Click it, or press **Alt+T**, to open a floating input bar. Answers and alerts appear as bubbles. Closing the panel also stops Live and anything being read aloud.
 - **One discussion per tab.** Follow-up requests keep their context; a new tab starts empty. Long discussions are summarized rather than cut.
 - **A task keeps running in its own tab** while you look elsewhere. When it needs you (a CAPTCHA, an action to confirm), you get a notification. One task at a time.
 

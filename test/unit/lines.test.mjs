@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLine } from '../../extension/lib/lines.js';
+import { parseLine, bareVerbHint, XY_VERBS, STOPS_REST } from '../../extension/lib/lines.js';
 import { SCRIPTS } from '../../extension/lib/models/fake.js';
 
 test('les verbes connus', () => {
@@ -82,4 +82,12 @@ test('onglets de la tâche : tab open, tab switch, tab close', () => {
 test('remember "note"', () => {
   assert.deepEqual(parseLine('remember "J\'habite à Lyon"'), { verb: 'remember', text: 'J\'habite à Lyon' });
   for (const bad of ['remember', 'remember Lyon', 'remember ""', 'remember "   "']) assert.equal(parseLine(bad).verb, 'invalide', bad);
+});
+
+// Dec 22 2026: aim, a click in the latest close-up (Ultra thrifty images).
+test('aim X Y: two whole numbers, nothing else', () => {
+  assert.deepEqual(parseLine('aim 252 154'), { verb: 'aim', x: 252, y: 154 });
+  for (const l of ['aim', 'aim 10', 'aim 10 20 30', 'aim #3', 'aim -1 5']) assert.equal(parseLine(l).verb, 'invalide', l);
+  assert.equal(bareVerbHint('aim')?.example, 'aim X Y');
+  assert.ok(XY_VERBS.has('aim') && STOPS_REST.has('aim'));
 });

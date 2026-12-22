@@ -155,6 +155,7 @@
             <div class="row field">
               <label class="grow t" for="image-size" data-i18n="settings.imageSizeShort">Image size</label>
               <select id="image-size" class="seg-src">
+                <option value="ultra" data-i18n="settings.imageUltraShort">Ultra thrifty</option>
                 <option value="econome" data-i18n="settings.imageEconomeShort">Thrifty</option>
                 <option value="standard" data-i18n="settings.imageStandardShort">Standard</option>
               </select>
@@ -168,7 +169,6 @@
               <input id="spend-alert" class="num wide" type="number" min="0" max="10000000" step="1000" value="200000">
             </div>
             <label class="row" for="ant-read"><span class="grow"><span class="t" data-i18n="settings.anticipReadRow">Read the page in advance</span><span class="s" data-i18n="settings.anticipReadSub">As soon as you click in the request box or press the microphone, Mokal reads the page (on your computer, nothing is sent): the first answer comes sooner.</span></span><input id="ant-read" class="sw" type="checkbox"></label>
-            <label class="row" for="ant-warm"><span class="grow"><span class="t" data-i18n="settings.anticipWarmRow">Prepare the brain's cache</span><span class="s" data-i18n="settings.anticipWarmSub">When you click in the box, Mokal sends its instructions and your notes to Claude in advance (a short request, billed even if you do not ask anything): the first answer comes a little sooner.</span></span><input id="ant-warm" class="sw" type="checkbox"></label>
             <label class="row" for="ant-think"><span class="grow"><span class="t" data-i18n="settings.anticipThinkRow">Think while you type</span><span class="s" data-i18n="settings.anticipThinkSub">When you pause typing, Mokal sends your text so far and the page reading to the brain; its answer is kept only if you submit exactly that text, and nothing is done on the page before you submit. An answer thrown away is still paid (shown in the log).</span></span><input id="ant-think" class="sw" type="checkbox"></label>
             <div class="row field">
               <label class="grow t" for="fps" data-i18n="settings.fpsShortLabel">Frames per second</label>

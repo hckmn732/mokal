@@ -141,7 +141,7 @@ function onEvent(l, ev) {
     case 'output.transcript.delta': onTranscript(l, ev, 'delta'); break;
     case 'output.transcript.stop': onTranscript(l, ev, 'stop'); break;
     case 'function_call': onToolCall(l, ev); break;
-    case 'interaction.status_update': if (ev.usage) report(l, 'usage', { usage: ev.usage }); break;
+    case 'interaction.status_update': onStatus(l, ev); break;
     case 'interaction.requires_reconnection': reconnect(l); break;
     case 'interaction.completed':
     case 'interaction.cancelled':
@@ -151,6 +151,59 @@ function onEvent(l, ev) {
       report(l, 'erreur', { message: t('voice.liveServiceSays', { message: String(ev.error?.message ?? ev.message ?? t('voice.errorWord')) }) });
       break;
     default:
+      ignored(l, ev.event_type);
+      describe(l, ev);
+  }
+}
+
+// The service's own state (Dec 21 2026): "requires_action" means Google waits for a tool
+// result, so a call that never reached Mokal shows in the journal. Noted when it changes.
+function onStatus(l, ev) {
+  if (ev.usage) report(l, 'usage', { usage: ev.usage });
+  const st = [ev.status, ev.state, ev.interaction?.status, ev.interaction?.state].find((x) => typeof x === 'string');
+  if (st == null) { describe(l, ev); return; }
+  const state = ID.test(st) ? st : '?';
+  if (state === l.lastStatus) return;
+  l.lastStatus = state;
+  report(l, 'service_state', { status: state });
+}
+
+// Structure of an event Mokal does not read, for the journal: field names and types, two levels
+// deep; values only for type / name / status fields, and only when they are short identifiers.
+// Never an argument, a text or any other value. One line per distinct structure, 12 at most.
+const ID = /^[\w.:-]{1,40}$/;
+const VALUE_KEYS = new Set(['type', 'name', 'step_type', 'status', 'state', 'event_type']);
+function shapeOf(o, depth = 0) {
+  if (o === null) return 'null';
+  if (Array.isArray(o)) return depth >= 2 ? 'array' : `[${o.length ? shapeOf(o[0], depth + 1) : ''}]`;
+  if (typeof o !== 'object') return typeof o;
+  if (depth >= 2) return 'object';
+  return `{${Object.keys(o).sort().slice(0, 20).map((k) => {
+    const key = k.replace(/[^\w.:-]/g, '').slice(0, 40) || '?';
+    const v = o[k];
+    if (VALUE_KEYS.has(k) && typeof v === 'string') return `${key}=${ID.test(v) ? v : '?'}`;
+    return `${key}:${shapeOf(v, depth + 1)}`;
+  }).join(', ')}}`;
+}
+function describe(l, ev) {
+  l.shapes ??= new Set();
+  if (l.shapes.size >= 12) return;
+  const shape = shapeOf(ev).slice(0, 600);
+  if (l.shapes.has(shape)) return;
+  l.shapes.add(shape);
+  report(l, 'shape', { name: String(ev.event_type ?? '?').replace(/[^\w.:-]/g, '').slice(0, 60) || '?', shape });
+}
+
+// An event Mokal does not read: its name is counted for the Live journal (never its content),
+// so a tool call that came in an unexpected shape shows there instead of vanishing.
+function ignored(l, type) {
+  const name = String(type ?? '?').replace(/[^\w.:-]/g, '').slice(0, 60) || '?';
+  l.ignored ??= {};
+  const n = (l.ignored[name] = (l.ignored[name] ?? 0) + 1);
+  const now = performance.now();
+  if (n <= 10 || now - (l.ignoredAt ?? 0) > 2000) {
+    l.ignoredAt = now;
+    report(l, 'ignore', { counts: { ...l.ignored } });
   }
 }
 

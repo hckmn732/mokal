@@ -151,6 +151,8 @@ export function reduce(s, e) {
       // images: estimated tokens of the images sent (≈ width × height ÷ 750), included in the input.
       for (const k of ['entree', 'cacheLu', 'cacheEcrit', 'sortie', 'images']) u[k] = (u[k] ?? 0) + (e[k] ?? 0);
       if (e.sortie) u.enCours = 0; // the turn's real output replaces the estimate
+      // mix: where this turn's input went (input-mix.js), added up over the task.
+      if (e.mix) u.mix = Object.fromEntries(Object.entries(e.mix).map(([k, v]) => [k, (u.mix?.[k] ?? 0) + v]));
       return { ...s, task: { ...task, usage: u } };
     }
     // Output of the current turn, estimated during the stream (text received / 3.5), live.
@@ -290,7 +292,7 @@ const VOICE_LINES = {
 // The panel's status line. It only says what is true: "Listening"
 // only if the microphone delivers sound, "Je parle" only during synthesis.
 // What Mokal is doing, in words, for the status line (never the raw command).
-const STEP_WORDS = { observe: 'panel.doObserve', click: 'panel.doClick', type: 'panel.doType', fill: 'panel.doFill', press: 'panel.doPress', scroll: 'panel.doScroll', wait: 'panel.doWait', open: 'panel.doOpen', back: 'panel.doBack', forward: 'panel.doForward', say: 'panel.doSay', cite: 'panel.doCite', extract: 'panel.doExtract', step: 'panel.doStep', highlight: 'panel.doShow', circle: 'panel.doShow', point: 'panel.doShow', undo: 'panel.doUndo', done: 'panel.doDone' };
+const STEP_WORDS = { observe: 'panel.doObserve', click: 'panel.doClick', type: 'panel.doType', fill: 'panel.doFill', press: 'panel.doPress', scroll: 'panel.doScroll', wait: 'panel.doWait', open: 'panel.doOpen', back: 'panel.doBack', forward: 'panel.doForward', say: 'panel.doSay', cite: 'panel.doCite', extract: 'panel.doExtract', step: 'panel.doStep', highlight: 'panel.doShow', circle: 'panel.doShow', point: 'panel.doShow', undo: 'panel.doUndo', done: 'panel.doDone', help: 'panel.doHelp' };
 export function statusLine(s, voice = null, now = null) {
   const mode = MODE_LABELS[s.mode];
   const task = s.task;
@@ -328,11 +330,12 @@ export function tokenGauge(u, live = false) {
 
 // Numbers follow the interface language.
 const loc = () => SPEECH_LOCALE[getLang()] ?? 'fr-FR';
+export const tokens = (x) => Math.round(x).toLocaleString(loc());
 
 // "4 turns · input 12,345 tokens (cache read 9,000, written 2,000) · output 812"
 export function usageLine(u) {
   if (!u || !u.tours) return '';
-  const n = (x) => Math.round(x).toLocaleString(loc());
+  const n = tokens;
   return t('panel.usageLine', {
     tours: u.tours, input: n(u.entree + u.cacheLu + u.cacheEcrit), cacheRead: n(u.cacheLu), cacheWritten: n(u.cacheEcrit),
     images: u.images ? n(u.images) : null, output: n(u.sortie),

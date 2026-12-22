@@ -173,7 +173,7 @@ function play(l, itemId, base64) {
 }
 
 // You speak while Mokal is speaking: the sound stops right away.
-function cutPlayback(l) {
+function cutPlayback(l, { quiet = false } = {}) {
   if (!l.sources.size) return false;
   const playedMs = Math.max(0, Math.round((l.ctx.currentTime - l.itemStartedAt) * 1000));
   for (const s of l.sources) { try { s.stop(); } catch { /* done */ } }
@@ -182,7 +182,7 @@ function cutPlayback(l) {
   if (l.playingItem) send(l, { type: 'conversation.item.truncate', item_id: l.playingItem, content_index: 0, audio_end_ms: playedMs });
   l.playingItem = null;
   setSpeaking(l, false);
-  report(l, 'coupe', { playedMs });
+  if (!quiet) report(l, 'coupe', { playedMs });
   return true;
 }
 
@@ -199,8 +199,12 @@ function onServer(l, raw) {
       break;
     case 'input_audio_buffer.speech_started':
       l.lastActive = performance.now();
+      l.askedSince = (l.toolsInFlight ?? 0) > 0;
       cutPlayback(l);
       report(l, 'tu_parles');
+      break;
+    case 'input_audio_buffer.speech_stopped':
+      report(l, 'fin_parole');
       break;
     case 'response.output_audio.delta':
       play(l, m.item_id, m.delta);
@@ -219,8 +223,15 @@ function onServer(l, raw) {
     case 'response.created':
       l.createSent = false;
       l.responding = true;
+      l.respId = m.response?.id ?? null;
+      // Begun while a tool runs: a waiting sentence, cut when the result comes (Dec 21 2026).
+      // Not the answer to what the person said meanwhile: that one is heard to its end.
+      l.waitResponse = (l.toolsInFlight ?? 0) > 0 && !l.askedSince;
+      l.askedSince = false;
       break;
     case 'response.done':
+      // The end of a response already cut and replaced is not the end of the current one.
+      if (m.response?.id && l.respId && m.response.id !== l.respId) break;
       onResponseDone(l);
       break;
     case 'error':
@@ -246,6 +257,16 @@ async function onToolCall(l, m) {
     l.lastActive = performance.now();
   }
   if (l.closed) return;
+  // The voice is still saying a waiting sentence begun after the call: stop it, so the result
+  // is said at once instead of after the sentence (Fish trial, Dec 21 2026).
+  if (l.responding && l.waitResponse) {
+    send(l, { type: 'response.cancel' });
+    cutPlayback(l, { quiet: true });
+    report(l, 'attente_coupee');
+    l.responding = false;
+    l.waitResponse = false;
+    l.respId = null;
+  }
   send(l, { type: 'conversation.item.create', item: { type: 'function_call_output', call_id: m.call_id, output: JSON.stringify(r ?? { ok: false, message: t('voice.mokalNoAnswer') }) } });
   askResponse(l);
 }

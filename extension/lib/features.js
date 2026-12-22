@@ -2,15 +2,19 @@
 //
 // Each guardrail is a switch, turned on or off in Settings > Guardrails
 // (lib/guards.js holds the current values). The values below are those of a NEW
-// installation: careful start, all eight on (R2, Dec 19 2026). An installation that existed
+// installation: careful start, all nine on (R2, Dec 19 2026). An installation that existed
 // before the Guardrails section keeps everything off, as it was (lib/settings.js).
 // The test bench rewrites this file (test/build.mjs) to choose its guardrails.
 
 // Guardrails. true = active.
 export const GUARDS = Object.freeze({
   // Ask for your consent (countdown in the panel) before anything that commits:
-  // submitting a form, paying, publishing, opening an address nothing provides…
+  // submitting a form, paying, publishing, deleting…
   confirmations: true,
+  // Same consent before opening an address that neither the request nor the page gives (Dec 22
+  // 2026: its own switch). A trapped page can push the brain to such an address, with what it
+  // read written in it. Needs "confirmations" on: off, nothing is asked here either.
+  adresses: true,
   // Refuse to write into a secret field (password, card, code).
   champsSecrets: true,
   // Sensitive pages (bank, health, secret fields) and "remembered sites": pause and
@@ -37,6 +41,7 @@ export const GUARDS = Object.freeze({
 // them with t(). Kept a plain object: test/build.mjs copies it as JSON.
 export const GUARD_LABELS = {
   confirmations: 'settings.guardConfirmations',
+  adresses: 'settings.guardAddresses',
   champsSecrets: 'settings.guardSecretFields',
   sitesSensibles: 'settings.guardSensitiveSites',
   noircirSecrets: 'settings.guardBlackout',

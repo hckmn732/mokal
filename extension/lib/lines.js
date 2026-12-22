@@ -2,6 +2,8 @@
 // A line's text comes from the model, hence potentially from a page: it is
 // never executed, only compared against a closed list of verbs.
 
+import { TOPICS } from './prompt-parts.js';
+
 const QUOTED = /^"((?:[^"\\]|\\.)*)"$/;
 const unquote = (s) => {
   const m = QUOTED.exec(s.trim());
@@ -46,6 +48,11 @@ export function parseLine(raw) {
     case 'say': {
       const text = unquoteSay(args);
       return text === null ? bad(line) : { verb, text };
+    }
+    // Dec 22 2026: a part of the instructions that did not come by itself (prompt-parts.js).
+    case 'help': {
+      const topic = unquote(args) ?? args;
+      return TOPICS.includes(topic) ? { verb, topic } : bad(line);
     }
     // Lot 10: files of the folder chosen in Settings › My data.
     case 'files': {
@@ -186,6 +193,7 @@ export function parseLine(raw) {
     // Phase 24: by coordinates on the page's last image
     // (pixels of the whole image).
     case 'clickxy':
+    case 'aim': // in the latest close-up ("Ultra thrifty" images)
     case 'dblclickxy': {
       const m = /^(\d{1,5})\s+(\d{1,5})$/.exec(args);
       return m ? { verb, x: Number(m[1]), y: Number(m[2]) } : bad(line);
@@ -352,7 +360,7 @@ export const SHAPE_VERBS = new Set(['point', 'circle', 'arrow', 'highlight']);
 // Phase 15: these write into the page (refused in Guide), like click and type.
 export const WRITE_VERBS = new Set(['fill', 'undo']);
 // Phase 24: coordinate-based actions and free keyboard.
-export const XY_VERBS = new Set(['clickxy', 'dblclickxy', 'drag', 'keys', 'hold', 'path', 'tap']);
+export const XY_VERBS = new Set(['clickxy', 'aim', 'dblclickxy', 'drag', 'keys', 'hold', 'path', 'tap']);
 
 // Some models fall back to their own tool-call format instead of one
 // command per line: <invoke name="click #15"></invoke> (Claude), or
@@ -453,13 +461,13 @@ function fmtParam({ name, value }) {
 // the verb goes out as it was (refused as before), then the next line. Only text is joined: the
 // result is read by parseLine like any other line.
 // A verb alone on its line: the refusal shows the right form (Dec 21 2026).
-const BARE_EXAMPLES = { click: 'click #N', press: 'press "Enter"', type: 'type #N "texte"', fill: 'fill #N "texte"', hover: 'hover #N', say: 'say "…"', open: 'open "https://…"', tab: 'tab N', clickxy: 'clickxy X Y', dblclickxy: 'dblclickxy X Y', drag: 'drag X1 Y1 X2 Y2', hold: 'hold X Y MS', path: 'path X1 Y1 X2 Y2 X3 Y3', tap: 'tap "a" "b"', keys: 'keys "texte"', wait: 'wait MS', zoom: 'zoom X Y W H' };
+const BARE_EXAMPLES = { click: 'click #N', press: 'press "Enter"', type: 'type #N "texte"', fill: 'fill #N "texte"', hover: 'hover #N', say: 'say "…"', open: 'open "https://…"', tab: 'tab N', clickxy: 'clickxy X Y', aim: 'aim X Y', dblclickxy: 'dblclickxy X Y', drag: 'drag X1 Y1 X2 Y2', hold: 'hold X Y MS', path: 'path X1 Y1 X2 Y2 X3 Y3', tap: 'tap "a" "b"', keys: 'keys "texte"', wait: 'wait MS', zoom: 'zoom X Y W H', help: `help ${TOPICS.join(' | ')}` };
 export function bareVerbHint(line) {
   const verb = String(line ?? '').trim().toLowerCase();
   if (!NEEDS_ARGS.has(verb)) return null;
   return { verb, example: BARE_EXAMPLES[verb] ?? `${verb} …` };
 }
-const NEEDS_ARGS = new Set(['press', 'tap', 'type', 'click', 'say', 'keys', 'open', 'hover', 'fill', 'cite', 'remember', 'files', 'upload', 'extract', 'step', 'point', 'circle', 'arrow', 'highlight', 'media', 'clickxy', 'dblclickxy', 'drag', 'hold', 'path', 'zoom', 'wait', 'tab', 'watch', 'reflex']);
+const NEEDS_ARGS = new Set(['press', 'tap', 'type', 'click', 'say', 'keys', 'open', 'hover', 'fill', 'cite', 'remember', 'files', 'upload', 'extract', 'step', 'point', 'circle', 'arrow', 'highlight', 'media', 'clickxy', 'aim', 'dblclickxy', 'drag', 'hold', 'path', 'zoom', 'wait', 'tab', 'watch', 'reflex', 'help']);
 export class LineJoiner {
   constructor() { this.held = null; }
   push(lines) {
@@ -484,6 +492,16 @@ export class LineJoiner {
   }
 }
 
+// Dec 22 2026: a line after which the page is as it was, as far as Mokal is concerned: it only
+// speaks or reads, or it was refused before anything reached the page. Anything else, or any
+// doubt (an element gone or covered, a site that did not react), counts as touched.
+const TALKS_OR_READS = new Set(['invalide', 'say', 'done', 'remember', 'cite', 'files', 'extract', 'observe', 'help']);
+// Steps that failed only between Mokal and the brain (a line not run, not understood, or a sentence
+// kept back): never read aloud, nor shown in a bubble, nor given to the Live voice as a refusal.
+export const BRAIN_NOTES = new Set(['line_ignored', 'line_invalid', 'say_doubtful']);
+const NEVER_SENT = new Set(['unknown_number', 'not_observed', 'name_ambiguous', 'name_not_found', 'mode_no_action', 'guide_no_action', 'image_required', 'drive_missing', 'drive_no_consent', 'drive_failed', 'unknown_mode', 'aim_lost', 'aim_no_closeup', 'aim_outside']);
+export const leavesPageAlone = (verb, result) => TALKS_OR_READS.has(verb) || (result?.ok === false && NEVER_SENT.has(result.code)) || !!result?.aiming;
+
 // Verbs that act: such a line failing (or not understood) stops the rest of the
 // turn, and the automatic image that follows waits for the page to settle.
-export const STOPS_REST = new Set(['click', 'type', 'press', 'fill', 'upload', 'undo', 'scroll', 'back', 'forward', 'open', 'tab', 'media', 'hover', 'clickxy', 'dblclickxy', 'drag', 'keys', 'hold', 'path', 'tap']);
+export const STOPS_REST = new Set(['click', 'type', 'press', 'fill', 'upload', 'undo', 'scroll', 'back', 'forward', 'open', 'tab', 'media', 'hover', 'clickxy', 'aim', 'dblclickxy', 'drag', 'keys', 'hold', 'path', 'tap']);

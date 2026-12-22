@@ -10,6 +10,7 @@
 import * as act from './act.js';
 import * as overlay from './overlay.js';
 import { pinTarget } from './target.js';
+import { injectFiles } from './page-text.js';
 import { t } from './i18n.js';
 import { scopedExec, inScope, outOfScopeMessage } from './scope.js';
 
@@ -83,4 +84,62 @@ export async function run(cmd, { windowId, stopTask }) {
     return { ok: false, message: t('worker.instantFailed', { message: e.message }) };
   }
   return { ok: false, toModel: true };
+}
+
+// --- Live gestures (Dec 22 2026) ----------------------------------------------
+// The voice asks for one of these by name (mokal_quick): no model, 0.2 s instead of a turn of
+// the brain. Only gestures that undo themselves with the opposite one. Any doubt (several
+// videos, none, Guide, a page held back, a refusal of Chrome) goes to the brain: toModel.
+export const GESTURES = Object.freeze(['scroll_down', 'scroll_up', 'scroll_top', 'scroll_bottom', 'media_play', 'media_pause', 'media_mute', 'media_unmute']);
+const GESTURE_SAID = {
+  scroll_down: 'worker.gestureDown', scroll_up: 'worker.gestureUp', scroll_top: 'worker.gestureTop', scroll_bottom: 'worker.gestureBottom',
+  media_play: 'worker.gesturePlay', media_pause: 'worker.gesturePause', media_mute: 'worker.gestureMute', media_unmute: 'worker.gestureUnmute',
+};
+const GESTURE_ALREADY = {
+  scroll_down: 'worker.gestureAtBottom', scroll_bottom: 'worker.gestureAtBottom', scroll_up: 'worker.gestureAtTop', scroll_top: 'worker.gestureAtTop',
+  media_play: 'worker.gestureAlreadyPlaying', media_pause: 'worker.gestureAlreadyPaused', media_mute: 'worker.gestureAlreadyMuted', media_unmute: 'worker.gestureAlreadyUnmuted',
+};
+
+// Which video "the video" is, or null if it takes someone who understands the request.
+// The one that plays (with sound first), otherwise the only one in view, otherwise the only
+// one of the page. all: { playing, muted, shown, inView } of every frame.
+export function pickMedia(all, op) {
+  const only = (list) => (list.length === 1 ? list[0] : null);
+  const playing = all.filter((m) => m.playing);
+  if (playing.length && op !== 'play') return only(playing.filter((m) => !m.muted)) ?? only(playing);
+  if (playing.length > 1) return null;
+  const inView = all.filter((m) => m.inView);
+  return inView.length ? only(inView) : only(all.filter((m) => m.shown));
+}
+const alreadySo = (m, op) => ({ play: m.playing, pause: !m.playing, mute: m.muted, unmute: !m.muted })[op];
+
+// windowId: the Live session's window. held(tab): true if the page is held back (sensitive).
+// Returns { ok: true, message }, { ok: false, code, message } or { ok: false, toModel: true }.
+export async function gesture(action, { windowId, mode, held }) {
+  const toModel = { ok: false, toModel: true };
+  const [tab] = await chrome.tabs.query({ active: true, windowId: windowId ?? undefined }).catch(() => []);
+  if (!tab || !/^https?:/.test(tab.url ?? '')) return toModel;
+  if (!(await inScope(tab))) return { ok: false, code: 'out_of_scope', message: outOfScopeMessage() };
+  const [kind, op] = action.split('_');
+  if (kind === 'media' && mode === 'guide') return toModel;
+  if (await held(tab)) return toModel;
+  const target = pinTarget(tab);
+  const said = (already) => ({ ok: true, message: t((already ? GESTURE_ALREADY : GESTURE_SAID)[action]) });
+  try {
+    if (kind === 'scroll') {
+      const res = await act.scroll(target, op);
+      if (res?.ok) return said(false);
+      return res?.code === 'scroll_failed' && res.room > 4 ? said(true) : toModel;
+    }
+    if (!(await act.guard(target)).ok) return toModel; // hidden tab, human verification
+    await injectFiles({ tabId: tab.id, allFrames: true }, ['lib/page-actions.js']);
+    const frames = await scopedExec({ target: { tabId: tab.id, allFrames: true }, func: () => globalThis.__mokal?.mediaFacts() ?? [] });
+    const m = pickMedia(frames.flatMap((f) => (f.result ?? []).map((x) => ({ ...x, frameId: f.frameId }))), op);
+    if (!m) return toModel;
+    if (alreadySo(m, op)) return said(true);
+    const [r] = await scopedExec({ target: { tabId: tab.id, frameIds: [m.frameId] }, func: (i, o) => globalThis.__mokal.mediaGesture(i, o), args: [m.i, op] });
+    return r?.result?.ok ? said(false) : toModel;
+  } catch {
+    return toModel; // a page or a frame closed to scripts: the task will say so
+  }
 }

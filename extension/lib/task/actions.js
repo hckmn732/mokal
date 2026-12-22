@@ -15,7 +15,7 @@ import { state, ACTING } from './core.js';
 import { askConfirm } from './confirm.js';
 import { locate } from './locate.js';
 import { remember } from './undo.js';
-import { getImageSpace, showReading, secretKinds } from './vision.js';
+import { getImageSpace, showReading, secretKinds, getCloseup, dropCloseup, checkShot, needsCheck, noteFreehand, isFreehand, boardShot } from './vision.js';
 import { sensitiveOk, seenFirst } from './pause.js';
 import { judged } from './judging.js';
 import { t } from '../i18n.js';
@@ -55,7 +55,55 @@ export async function doPointer(r, cmd) {
     const no = await tapRefusal(r, cmd);
     if (no !== false) return no;
   }
-  return act.pointer(r.target, cmd, mode, imageSpace, { signal: r.controller.signal });
+  if (cmd.verb === 'aim') return aim(r, cmd, mode);
+  if (cmd.verb === 'clickxy' && !isFreehand(r)) {
+    const c = getCloseup();
+    // The same point again after its close-up: a yes.
+    const yes = c?.tabId === r.target.tabId && c.asked?.x === cmd.x && c.asked?.y === cmd.y;
+    if (!yes && needsCheck(r.target, cmd)) return checkClick(r, cmd, mode);
+  }
+  if (cmd.verb === 'path') {
+    const board = await boardShot(r.target, cmd.points);
+    if (r.controller.signal.aborted) return null;
+    if (board) return board;
+  }
+  if (FREEHAND.has(cmd.verb)) noteFreehand(r);
+  return click(r, cmd, mode, imageSpace);
+}
+
+// Dec 22 2026, "Ultra thrifty" images. A click by coordinates outside the listed elements is
+// first shown to the brain on the page at its real size: nothing is clicked until it answers with
+// aim (or the same point again). After CHECKS_MAX close-ups in a row, the click is refused with
+// the reason: never a click at random.
+const FREEHAND = new Set(['drag', 'path', 'hold', 'dblclickxy', 'tap']);
+const CHECKS_MAX = 3;
+async function click(r, cmd, mode, space) {
+  const res = await act.pointer(r.target, cmd, mode, space, { signal: r.controller.signal });
+  if (res?.ok) { r.checks = 0; dropCloseup(); }
+  return res;
+}
+async function checkClick(r, cmd, mode) {
+  if ((r.checks ?? 0) >= CHECKS_MAX) {
+    r.checks = 0;
+    dropCloseup();
+    return { ok: false, code: 'aim_lost', message: t('task.aimLost', { n: CHECKS_MAX }) };
+  }
+  const lo = getLastObservation();
+  const mine = lo?.tabId === r.target.tabId;
+  if (!(await sensitiveOk(r, mine ? lo.obs.origin : r.target.origin, mine ? secretKinds(lo) : []))) return null;
+  const res = await checkShot(r.target, cmd);
+  if (r.controller.signal.aborted) return null;
+  // The screen keeps moving, or no close-up is possible: the click goes where the brain asked, as
+  // with the other image sizes.
+  if (!res.ok) return click(r, cmd, mode, getImageSpace());
+  r.checks = (r.checks ?? 0) + 1;
+  return res;
+}
+function aim(r, cmd, mode) {
+  const c = getCloseup();
+  if (c?.tabId !== r.target.tabId) return { ok: false, code: 'aim_no_closeup', message: t('task.aimNoCloseup') };
+  if (cmd.x > c.w || cmd.y > c.h) return { ok: false, code: 'aim_outside', message: t('task.aimOutside', { w: c.w, h: c.h }) };
+  return click(r, cmd, mode, c);
 }
 
 // Dec 20 2026 (found in a real trial): tap sends its keys where the focus is, so each key is

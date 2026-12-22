@@ -82,6 +82,37 @@ if (available()) {
   });
 }
 
+// Chrome refuses the debugger on a tab where another extension has put a frame (measured
+// Dec 22 2026: "Cannot access a chrome-extension:// URL of different extension"). It will not
+// change by trying again: the task ends (task/loop.js) and the message names the extension.
+const FOREIGN_FRAME = /different extension/i;
+const FRAME_SCAN_MS = 1000;
+// Runs in the page's frames: the ids of the extensions whose frames are there, shadow roots
+// included (chrome.dom also opens the closed ones). Only ids come out, never an address.
+function scanForeignFrames() {
+  const ids = new Set();
+  const walk = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.localName === 'iframe') {
+        const id = /^chrome-extension:\/\/([a-p]{32})(?:\/|$)/.exec(el.src)?.[1];
+        if (id && id !== chrome.runtime.id) ids.add(id);
+      }
+      const inner = el instanceof HTMLElement ? chrome.dom?.openOrClosedShadowRoot(el) : el.shadowRoot;
+      if (inner) walk(inner);
+    }
+  };
+  walk(document);
+  return [...ids];
+}
+async function foreignExtensions(tabId) {
+  let timer;
+  const late = new Promise((r) => { timer = setTimeout(() => r([]), FRAME_SCAN_MS); });
+  const scan = chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: scanForeignFrames }).catch(() => []);
+  const frames = await Promise.race([scan, late]);
+  clearTimeout(timer);
+  return [...new Set(frames.flatMap((f) => f.result ?? []))].slice(0, 3);
+}
+
 async function open(tabId) {
   if (!available()) throw new MokalError('drive_missing', t('worker.driveMissing'));
   const target = { tabId };
@@ -89,6 +120,12 @@ async function open(tabId) {
   try {
     await chrome.debugger.attach(target, '1.3');
   } catch (e) {
+    if (FOREIGN_FRAME.test(e.message)) {
+      const ids = await foreignExtensions(tabId);
+      throw new MokalError('drive_foreign_frame', ids.length
+        ? t('worker.driveForeignFrame', { ids: ids.join(', ') })
+        : t('worker.driveForeignFrameUnknown'));
+    }
     throw new MokalError('drive_failed', t('worker.driveFailed', { message: e.message }));
   }
   // held: what is still pressed (a held key, a held press, a path being drawn), released

@@ -21,7 +21,7 @@ const LIMITS = {
   noSpeechMs: 8000, // toggle: nothing heard after this time
   noSoundMs: 2500, // no samples from the microphone: the take stops and says so
   minSpeechMs: 200, // minimum speech to send
-  segmentPauseMs: 500, // phase 22 (I10): held press, a pause cuts a chunk that is transcribed right away
+  segmentPauseMs: 500, // phase 22 (I10): a pause cuts a chunk that is transcribed right away
   speechLevel: 0.03, // level (RMS) above which we count speech
 };
 const LEVEL_EVERY_MS = 120;
@@ -84,10 +84,11 @@ export async function micStart({ takeId, geste, stt, lang }) {
     t.rec = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
     t.rec.ondataavailable = (e) => { if (e.data.size) t.chunks.push(e.data); };
     t.rec.start(250);
-    // Phase 22 (I10): held press, a second recorder restarts at each pause;
-    // each chunk goes to transcription while you are still speaking. The whole
-    // audio is still recorded alongside: if a chunk fails, that is what gets sent.
-    if (geste !== 'bascule' && !globalThis.__mokalMicTest?.noSegments) startSegment(t);
+    // Phase 22 (I10): a second recorder restarts at each pause; each chunk goes to
+    // transcription while you are still speaking, and its text shows in the request box
+    // (Dec 22 2026: with the open microphone too). The whole audio is still recorded
+    // alongside: if a chunk fails, that is what gets sent.
+    if (!globalThis.__mokalMicTest?.noSegments) startSegment(t);
   }
 
   const reader = new MediaStreamTrackProcessor({ track: t.probe }).readable.getReader();
@@ -286,6 +287,10 @@ const RECO_ERRORS = {
   'no-speech': 'voice.recoNoSpeech',
 };
 
+// Final words, then the ones not final yet: what is shown, and what is sent if the last words
+// are never made final.
+const recognized = (t) => [...t.texts, t.interim ?? ''].map((x) => x.trim()).filter(Boolean).join(' ');
+
 function startRecognition(t) {
   const SR = globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
   if (!SR) {
@@ -295,9 +300,16 @@ function startRecognition(t) {
   const r = new SR();
   r.lang = t.lang;
   r.continuous = true;
-  r.interimResults = false;
+  r.interimResults = true; // the words show while you speak (Dec 22 2026)
   r.onresult = (e) => {
-    for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) t.texts.push(e.results[i][0].transcript);
+    const interim = [];
+    for (let i = e.resultIndex; i < e.results.length; i++) (e.results[i].isFinal ? t.texts : interim).push(e.results[i][0].transcript);
+    t.interim = interim.join('');
+    const text = recognized(t);
+    // A quiet voice our own level reading missed: recognized words count as speech, otherwise the
+    // take would end on "nothing heard" with your words on screen.
+    if (text && t.speechMs < t.L.minSpeechMs) { t.heard = true; t.lastSpeechAt = performance.now(); }
+    report(t, 'texte', { text });
   };
   r.onerror = (e) => {
     if (e.error === 'aborted') return;
@@ -315,7 +327,7 @@ async function stopRecognition(t) {
     try { t.reco.stop(); } catch { /* already finished */ }
     await Promise.race([t.recoEnded, new Promise((r) => setTimeout(r, 3000))]);
   }
-  const text = t.texts.join(' ').trim();
+  const text = recognized(t);
   if (text) return { text };
   return { error: t.recoError ?? { code: 'nothing_understood', message: tr('voice.recoNothing') } };
 }

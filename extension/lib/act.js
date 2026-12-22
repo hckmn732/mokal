@@ -13,6 +13,7 @@ import { guard as guardOn } from './guards.js';
 import { injectFiles } from './page-text.js';
 import { t } from './i18n.js';
 import { scopedExec } from './scope.js';
+import { pagePoint } from './view-map.js';
 
 // In the page: visible? human verification shown (CAPTCHA)? Detected
 // to hand over, never to solve it.
@@ -307,8 +308,8 @@ export async function hover(pinned, n, mode, { frameId = 0 } = {}) {
 }
 
 // Phase 24: click, double-click, drag by coordinates on the last
-// page image, and keyboard where the focus is. space: { w, h } of that image.
-// The point is converted to window CSS pixels, same scale on both axes
+// page image (aim: on the last close-up), and keyboard where the focus is. space: that image
+// (lib/view-map.js). The point is converted to window CSS pixels
 // (the image spans the full window width; the Drive bar, when it opens,
 // reduces the height without shifting the top of the page).
 export async function pointer(pinned, cmd, mode, space, { signal } = {}) {
@@ -319,8 +320,10 @@ export async function pointer(pinned, cmd, mode, space, { signal } = {}) {
     const s = await driveSession(pinned.tabId);
     await barShift(s);
     const vw = await inPage(pinned.tabId, () => innerWidth);
-    const k = space?.w ? vw / space.w : 1;
-    const at = (x, y) => ({ x: Math.round(x * k * 10) / 10, y: Math.round(y * k * 10) / 10 });
+    const at = (x, y) => {
+      const p = space?.w ? pagePoint(space, x, y, vw) : { x, y };
+      return { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 };
+    };
     const a = at(cmd.x ?? 0, cmd.y ?? 0);
     const b = at(cmd.x2 ?? 0, cmd.y2 ?? 0);
     {
@@ -329,7 +332,7 @@ export async function pointer(pinned, cmd, mode, space, { signal } = {}) {
       const waits = (cmd.steps ?? []).reduce((sum, st) => sum + (st.wait ?? 0), 0);
       const ms = cmd.verb === 'keys' ? 1500 + 60 * cmd.text.length : cmd.verb === 'tap' ? 1500 + 60 * cmd.steps.length + waits : 3000 + (cmd.ms ?? 0);
       await markOurs(pinned.tabId, keyboard ? '__mokalKeysUntil' : '__mokalPointerUntil', ms);
-      if (cmd.verb === 'clickxy') {
+      if (cmd.verb === 'clickxy' || cmd.verb === 'aim') {
         const r = await s.click(a);
         if (r.dialog) return { ok: true, dialog: r.dialog, message: t('worker.clickedXyDialog', { x: cmd.x, y: cmd.y }) };
       } else if (cmd.verb === 'dblclickxy') await s.dblclick(a);
@@ -342,6 +345,7 @@ export async function pointer(pinned, cmd, mode, space, { signal } = {}) {
     const how = 'Drive';
     const msg = {
       clickxy: t('worker.clickedXy', { x: cmd.x, y: cmd.y, how }),
+      aim: t('worker.aimedXy', { x: cmd.x, y: cmd.y, how }),
       dblclickxy: t('worker.dblclickedXy', { x: cmd.x, y: cmd.y, how }),
       drag: t(cmd.ms ? 'worker.draggedXyMs' : 'worker.draggedXy', { x: cmd.x, y: cmd.y, x2: cmd.x2, y2: cmd.y2, ms: cmd.ms, how }),
       hold: t('worker.heldXy', { x: cmd.x, y: cmd.y, ms: cmd.ms }),

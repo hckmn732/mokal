@@ -13,6 +13,7 @@ import { seenFirst, tabShown } from './pause.js';
 import { judged } from './judging.js';
 import { setPageActive } from './page.js';
 import { t } from '../i18n.js';
+import { guard } from '../guards.js';
 import { admit } from '../scope.js';
 
 // A Mokal click opened a new tab (link that opens alongside): the task continues in
@@ -80,10 +81,11 @@ export async function tabsLine(r) {
   return items.length > 1 ? t('prompt.tabs', { list: items.join(' · ') }) : '';
 }
 
-// An address the request, the page or the task's site does not give waits for you.
+// An address the request, the page or the task's site does not give waits for you, unless the
+// "adresses" guardrail is off: it then goes the way of the others (the judge, if there is one).
 // Returns null (held until you see the tab), a refusal, or { ok: true }.
 async function openGate(r, dest, quoi, url, verb = 'open') {
-  if (openAllowed(r, dest)) return judgeOpen(r, dest, quoi, url, verb);
+  if (openAllowed(r, dest) || !guard('adresses')) return judgeOpen(r, dest, quoi, url, verb);
   if (!(await seenFirst(r, 'navigation'))) return null;
   const c = await askConfirm(r, { quoi, classe: 'navigation', raison: t('task.openModelChose', { url: url.length > 160 ? `${url.slice(0, 159)}…` : url }), nom: '' });
   if (!c.ok) return c;

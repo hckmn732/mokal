@@ -8,9 +8,8 @@
 //  A3. Pre-read, the page changes, submit: the reading sent is the fresh one (new text in it).
 //  A4. Pre-read on one tab, submit on another: the other tab's reading is never used.
 //  A5. Focus only, no submit (C and D off): no request at all to the brain, nothing on the page.
-//  C1. Cache warm on: one signal = one short request (no command read, no task), a second signal
-//      soon after sends nothing more.
-//  C2. Cache warm off: a signal sends nothing.
+//  C2. Cache preparation was removed on Dec 22 2026 (C1 went with it): a signal sends nothing, even
+//      with warmCache: true left in the saved settings.
 //  D3. Think ahead on: a signal with "dessine X", then submit the same words: turn 1 is the
 //      answer prepared in advance (one request for it, not two), and its lines run only after submit.
 //  D4. Think ahead on: a signal with one text, then submit another: the prepared answer is
@@ -36,7 +35,7 @@ try {
   const T = (expr) => sw.evaluate(`(async () => { const t = globalThis.mokalTest; ${expr} })()`);
   const set = (anticipate) => T(`await t.settings.setSettings({ provider: 'anthropic', image: 'standard', anticipate: ${J(anticipate)}, anthropic: { baseUrl: ${J(server.url('/anthropic'))}, model: 'mokal-script' } });
     const rec = t.settings.recipient(await t.settings.getSettings()); await t.settings.giveConsent(rec.origin, rec.whatId); return true;`);
-  await set({ warmCache: false, thinkAhead: false });
+  await set({ thinkAhead: false });
   await T(`await t.keys.saveKey('anthropic', ${J(TEST_KEYS.anthropic)}); await t.tasks.setMode('drive'); return true;`);
   const task = () => T('return t.tasks.getState().task;');
   const lines = (x) => (x?.steps ?? []).filter((s) => s.kind === 'line').map((s) => ({ line: s.line, ok: s.result?.ok, msg: s.result?.message }));
@@ -57,7 +56,7 @@ try {
     const front = () => b.send('Target.activateTarget', { targetId: pt.targetId });
     return { tb, page, signal, submit, front };
   };
-  const brainCalls = () => scripted.requests.filter((q) => !q.warm);
+  const brainCalls = () => scripted.requests;
   const reset = (replies = []) => { scripted.replies = [...replies]; scripted.requests = []; };
 
   const G = await open('gestures.html');
@@ -98,23 +97,21 @@ try {
   first = J(brainCalls()[0]?.body ?? '');
   check('A4. Lecture en avance sur un onglet, demande sur un autre : jamais réutilisée', x?.status === 'terminee' && x?.anticipated?.read !== true && !/Bouton ajouté après la lecture/.test(first), { anticipated: x?.anticipated });
 
-  // C2, then C1.
+  // C2. The key a past version may have saved is written as it was, straight into the storage.
   await G.front();
   reset();
   await G.signal('');
   await sleep(1200);
-  check('C2. Cache éteint : un signal n\'envoie rien', scripted.requests.length === 0, scripted.requests.length);
-  await set({ warmCache: true, thinkAhead: false });
+  const quiet = scripted.requests.length;
+  await T(`const all = await chrome.storage.local.get(null); const k = Object.keys(all).find((x) => all[x]?.anticipate); const v = all[k]; v.anticipate = { ...v.anticipate, warmCache: true }; await chrome.storage.local.set({ [k]: v }); return k;`);
   reset();
   await G.signal('');
   await sleep(1500);
-  await G.signal('');
-  await sleep(1200);
-  const warms = scripted.requests.filter((q) => q.warm);
-  check('C1. Cache allumé : un signal = une requête courte, sans tâche ; pas de seconde juste après', warms.length === 1 && scripted.requests.length === 1 && (warms[0]?.body?.max_tokens ?? 99) <= 1 && !(await task())?.status?.startsWith?.('en_'), { n: scripted.requests.length, warm: warms[0]?.body?.max_tokens });
+  const kept = await T('return (await t.settings.getSettings()).anticipate;');
+  check('C2. Préparation du cache retirée : un signal n\'envoie rien, même avec l\'ancien réglage resté allumé', quiet === 0 && scripted.requests.length === 0 && kept && !('warmCache' in kept), { quiet, n: scripted.requests.length, kept });
 
-  // D5, D3, D4 (think ahead on, cache off so the counts are clear).
-  await set({ warmCache: false, thinkAhead: true });
+  // D5, D3, D4 (think ahead on).
+  await set({ thinkAhead: true });
   await G.page('(window.log = [], true)');
   reset(['clickxy 300 300\ndone\n', 'done\n']);
   await G.signal('clique en haut à gauche');

@@ -12,7 +12,10 @@
 //    also the task's, which tasks.js never restarts twice).
 //  - Changing mode does not affect the take: the task runs in the mode
 //    current when it starts.
+//  - The text heard so far (`partial`) is only shown (app/dictated-text.js): nothing runs before
+//    the end of the take.
 
+import { BRAIN_NOTES } from './lines.js';
 import { getSettings, voiceRecipient, hasConsent } from './settings.js';
 import { getKey } from './keys.js';
 import { sttSlot } from './services.js';
@@ -26,11 +29,11 @@ const speechLang = (vs) => (!vs?.lang || vs.lang === 'auto' ? getLang() : vs.lan
 
 const TRANSCRIBE_DEADLINE_MS = 30000;
 const HANDLED_MAX = 50;
-const STOP_VIAS = new Set(['live', 'bouton', 'echap_panneau', 'echap_page', 'raccourci', 'pastille', 'bandeau_debogueur', 'onglet_ferme', 'accord_retire']);
+const STOP_VIAS = new Set(['live', 'barre', 'bouton', 'echap_panneau', 'echap_page', 'raccourci', 'pastille', 'bandeau_debogueur', 'onglet_ferme', 'accord_retire']);
 // Step results we don't speak (they are displayed): not impossible actions.
-const QUIET = new Set(['images_disabled']);
+const QUIET = new Set(['images_disabled', ...BRAIN_NOTES]);
 
-let v = { status: 'eteint', geste: null, takeId: null, level: 0, heard: null, message: null, error: false, speaking: false, at: 0 };
+let v = { status: 'eteint', geste: null, takeId: null, windowId: null, level: 0, heard: null, partial: null, message: null, error: false, speaking: false, at: 0 };
 let startTask = async () => ({ ok: false, code: 'internal', message: t('voice.tasksNotWired') });
 const listeners = new Set();
 
@@ -46,6 +49,21 @@ function setV(patch) {
 }
 
 tts.onSpeaking((on) => setV({ speaking: on }));
+
+// The take whose text is shown while you speak. A late piece of an older take writes nothing.
+let textTake = null;
+function openText(takeId, windowId) {
+  textTake = takeId;
+  return { windowId: windowId ?? null, partial: null };
+}
+function showText(takeId, text) {
+  if (takeId === textTake && text && text !== v.partial) setV({ partial: text });
+}
+function closeText(takeId) {
+  if (takeId !== textTake) return {};
+  textTake = null;
+  return { partial: null };
+}
 
 // --- takes in progress and processed takes (outlive the worker) ----------------
 const META = 'voiceTakes';
@@ -81,12 +99,12 @@ export async function startTake({ windowId, geste = 'bascule', source = 'panneau
     outcome(pre.message, true, s);
     return pre;
   }
-  tts.stop(); // you are speaking: Mokal goes quiet
+  hush(); // you are speaking: Mokal goes quiet
   const takeId = crypto.randomUUID();
   const meta = await getMeta();
   meta.takes[takeId] = { windowId, geste, source, at: Date.now() };
   await putMeta(meta);
-  setV({ status: 'ouverture', geste, takeId, level: 0, message: null, error: false });
+  setV({ status: 'ouverture', geste, takeId, level: 0, heardSpeech: false, message: null, error: false, ...openText(takeId, windowId) });
   try {
     await ensureOffscreen();
     const r = await chrome.runtime.sendMessage({ target: 'offscreen', cmd: 'mic-start', takeId, geste, stt: s.voice.stt, lang: speechLang(s.voice), uiLang: getLang() });
@@ -106,7 +124,7 @@ export async function startTake({ windowId, geste = 'bascule', source = 'panneau
 export async function stopTake({ cancel = false } = {}) {
   if (!v.takeId) return { ok: true, rien: true };
   const takeId = v.takeId;
-  if (cancel) setV({ status: 'eteint', takeId: null, lastTakeId: takeId, level: 0 }); // the outcome comes from the offscreen document
+  if (cancel) setV({ status: 'eteint', takeId: null, lastTakeId: takeId, level: 0, ...closeText(takeId) }); // the outcome comes from the offscreen document
   return chrome.runtime.sendMessage({ target: 'offscreen', cmd: 'mic-stop', takeId, cancel }).catch(() => ({ ok: true }));
 }
 
@@ -115,9 +133,19 @@ export async function toggle({ windowId, source = 'raccourci' }) {
   return startTake({ windowId, geste: 'bascule', source });
 }
 
-// General stop (Stop, Esc×2, shortcut): the take is cancelled, the voice goes quiet.
-export function stopAll() {
+// Silence now: what is being read, what is queued, and what was about to be (a sentence still
+// waiting for its voice belongs to an older round). taskId: nothing more is said for that task.
+let round = 0;
+let mutedTask = null;
+export function hush(taskId = null) {
+  round++;
+  if (taskId) mutedTask = taskId;
   tts.stop();
+}
+
+// Mokal is closed or erased: the take is cancelled, the voice goes quiet.
+export function stopAll(taskId = null) {
+  hush(taskId);
   if (v.takeId) stopTake({ cancel: true }).catch(() => {});
 }
 
@@ -147,7 +175,8 @@ async function onMicState(m) {
   // A restarted worker adopts the take the offscreen document is still running.
   if (!v.takeId && ['ouverture', 'ecoute', 'sans_son', 'niveau'].includes(m.state)) {
     const meta = await getMeta();
-    if (meta.takes[m.takeId] && !meta.handled.includes(m.takeId)) setV({ takeId: m.takeId, geste: meta.takes[m.takeId].geste });
+    const old = meta.takes[m.takeId];
+    if (old && !meta.handled.includes(m.takeId)) setV({ takeId: m.takeId, geste: old.geste, ...openText(m.takeId, old.windowId) });
   }
   // The outcome of an already dropped take (cancelled by Stop) is displayed anyway.
   if (m.takeId !== v.takeId && !(m.state === 'erreur' && m.takeId === v.lastTakeId)) return;
@@ -155,9 +184,12 @@ async function onMicState(m) {
     case 'ouverture': setV({ status: 'ouverture' }); break;
     case 'ecoute': setV({ status: 'ecoute', level: m.level ?? 0 }); break;
     case 'niveau': if (v.status === 'ecoute') setV({ level: m.level, heardSpeech: m.heard }); break;
+    case 'texte': showText(m.takeId, String(m.text ?? '').trim()); break; // Chrome's recognition
     case 'sans_son': setV({ status: 'sans_son', level: 0, message: m.message, error: true }); break;
     case 'envoi': setV({ status: 'transcription', level: 0, takeId: null, message: null, error: false }); break;
     case 'erreur': {
+      segments.delete(m.takeId);
+      setV(closeText(m.takeId));
       const meta = await getMeta();
       delete meta.takes[m.takeId];
       await putMeta(meta);
@@ -182,7 +214,7 @@ async function outcome(message, error, s) {
   if (settings.voice.reply !== 'jamais') say(message, settings, true);
 }
 
-// Phase 22 (I10): chunks of a held press, transcribed while you speak.
+// Phase 22 (I10): chunks of a take, cut at each pause and transcribed while you speak.
 // Lost if the worker restarts: the whole audio is then sent, as before.
 const segments = new Map(); // takeId -> Map(index -> Promise<result>)
 export const segmentStats = { sent: 0, joined: 0, fallback: 0 };
@@ -190,7 +222,16 @@ function onSegment(m) {
   // Stored right away (before any wait): the take may arrive just after.
   if (!segments.has(m.takeId)) segments.set(m.takeId, new Map());
   segmentStats.sent += 1;
-  segments.get(m.takeId).set(m.index, getSettings().then((s) => transcribe(s, m)));
+  const parts = segments.get(m.takeId);
+  parts.set(m.index, getSettings().then((s) => transcribe(s, m)).then((r) => {
+    if (r.ok) { (parts.texts ??= [])[m.index] = String(r.text ?? '').trim(); showText(m.takeId, heardSoFar(parts.texts)); }
+    return r;
+  }));
+}
+// In order, up to the first piece still missing.
+function heardSoFar(texts) {
+  const until = texts.findIndex((x) => x === undefined);
+  return (until < 0 ? texts : texts.slice(0, until)).filter(Boolean).join(' ');
 }
 
 async function transcribeTake(s, m) {
@@ -224,6 +265,9 @@ async function handleTake(m) {
     setV({ lastTranscribeMs: Math.round(performance.now() - t0) });
     if (!r.ok) {
       await markHandled(m.takeId);
+      // What was already heard is not lost: it can be put back in the box.
+      const kept = textTake === m.takeId ? v.partial : null;
+      setV({ ...closeText(m.takeId), ...(kept ? { pending: { text: kept, code: r.code, recipient: null }, message: r.message, error: true } : {}) });
       end(r.message, true, s);
       return { ok: true, issue: r.code };
     }
@@ -232,28 +276,31 @@ async function handleTake(m) {
   text = String(text).trim();
   if (!text) {
     await markHandled(m.takeId);
+    setV(closeText(m.takeId));
     end(t('voice.nothingUnderstood'), true, s);
     return { ok: true, issue: 'nothing_understood' };
   }
   setV({ status: 'eteint', heard: text });
+  showText(m.takeId, text);
   // Phase 22 (I8): short sentence recognized in full → instant command, no model.
   const ins = instant.match(text);
   if (ins) {
     const ir = await instant.run(ins, { windowId: info.windowId, stopTask });
     if (!ir.toModel) {
       await markHandled(m.takeId);
-      setV({ message: t('voice.heardMessage', { text, message: String(ir.message) }), error: !ir.ok, pending: null, instant: ir.ok ? { kind: ir.kind, ms: ir.ms } : null });
+      setV({ message: t('voice.heardMessage', { text, message: String(ir.message) }), error: !ir.ok, pending: null, instant: ir.ok ? { kind: ir.kind, ms: ir.ms } : null, ...closeText(m.takeId) });
       return { ok: true, instant: ir };
     }
   }
   const r = await startTask({ id: m.takeId, request: text, windowId: info.windowId, source: 'voix' });
   await markHandled(m.takeId);
   const note = m.note ? ` ${m.note}` : '';
-  if (r.ok) setV({ message: t('voice.heardNote', { text, note }), error: false, pending: null });
+  if (r.ok) setV({ message: t('voice.heardNote', { text, note }), error: false, pending: null, ...closeText(m.takeId) });
   else {
     // Nothing is lost: the heard request stays displayed, ready to relaunch.
-    setV({ pending: { text, code: r.code, recipient: r.recipient ?? null } });
-    outcome(t('voice.heardMessage', { text, message: String(r.message) }), true, s);
+    const message = t('voice.heardMessage', { text, message: String(r.message) });
+    setV({ pending: { text, code: r.code, recipient: r.recipient ?? null }, message, error: true, ...closeText(m.takeId) });
+    outcome(message, true, s);
   }
   return { ok: true };
 }
@@ -315,9 +362,11 @@ export async function transcribe(s, m) {
 // --- spoken replies -----------------------------------------------------------
 let noVoiceSaidFor = null;
 async function say(text, s, force = false, taskId = null) {
+  const mine = round;
   const vs = s.voice;
   if (vs.reply === 'jamais' && !force) return;
   const voice = await tts.pickVoice({ ...vs, lang: speechLang(vs) });
+  if (mine !== round) return;
   if (!voice) {
     // Once per task (or per take outcome): we say it on screen.
     if (noVoiceSaidFor !== (taskId ?? text)) {
@@ -346,10 +395,11 @@ export async function onTaskState(state) {
   const task = state.task;
   if (!task) return;
   if (seen.taskId !== task.id) seen = { taskId: task.id, steps: 0, notes: 0, ended: false };
+  const mine = round;
   const s = await getSettings();
   const policy = s.voice.reply;
   // In Live, the realtime model speaks: local speech synthesis stays quiet.
-  const wants = task.source !== 'live' && (policy === 'toujours' || (policy === 'voix' && task.source === 'voix'));
+  const wants = mine === round && task.id !== mutedTask && task.source !== 'live' && (policy === 'toujours' || (policy === 'voix' && task.source === 'voix'));
   const lines = task.steps.filter((x) => x.kind === 'line' && x.endedAt);
   const fresh = lines.slice(seen.steps);
   seen.steps = lines.length;
@@ -368,7 +418,7 @@ export async function onTaskState(state) {
   const active = task.status === 'en_cours' || task.status === 'en_pause';
   if (!active && !seen.ended) {
     seen.ended = true;
-    if (STOP_VIAS.has(task.outcome?.via)) return; // you stopped: silence
+    if (STOP_VIAS.has(task.outcome?.via)) return hush(); // you stopped: silence, the queue included
     const lastSay = [...lines].reverse().find((x) => x.result?.say);
     if (wants && task.outcome?.message && !(task.status === 'terminee' && lastSay)) say(task.outcome.message, s, false, task.id);
   }

@@ -13,7 +13,7 @@
 import { sleep } from './cdp.mjs';
 import { setup, teardown, tab, save, extIdForPath } from './harness.mjs';
 import { buildTestExtension } from './build.mjs';
-import { openDiscussion, openSettings, BRAIN_TEXT } from './discussion.mjs';
+import { openDiscussion, openSettings } from './discussion.mjs';
 
 const J = JSON.stringify;
 const results = [];

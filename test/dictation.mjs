@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { sleep } from './cdp.mjs';
 import { setup, teardown, tab, save, ROOT, extIdForPath } from './harness.mjs';
 import { buildTestExtension } from './build.mjs';
-import { openDiscussion, openSettings, BRAIN_TEXT } from './discussion.mjs';
+import { openDiscussion } from './discussion.mjs';
 
 const STT_KEY = 'sk-test-SENTINELLE-STT-7f3a00000000';
 const J = JSON.stringify;

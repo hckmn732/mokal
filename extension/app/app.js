@@ -12,6 +12,7 @@ import { tk } from '../lib/util.js';
 import { ANTICIPATE_DEFAULTS } from '../lib/anticipate.js';
 import { renderMarkdown } from '../lib/markdown.js';
 import { fitInput } from './fit-input.js';
+import { dictatedText } from './dictated-text.js';
 import { getRoutines } from '../lib/routines.js';
 import { t, setLang, getLang, onLangChange, applyDom, SPEECH_LOCALE } from '../lib/i18n.js';
 import { attachUi, bindAttachInputs } from './attach-ui.js';
@@ -356,7 +357,7 @@ const csvOf = (t) => [t.headers, ...t.rows].map((r) => r.map((c) => `"${String(c
 
 // Human-readable step ("Task" card): "Read the page",
 // "Type "…"", "Click #6 (button "Send")"…
-const VERB_TEXT = { observe: 'panel.verbObserve', scroll: 'panel.verbScroll', wait: 'panel.verbWait', back: 'panel.verbBack', forward: 'panel.verbForward', done: 'panel.verbDone', undo: 'panel.verbUndo', say: 'panel.verbSay', cite: 'panel.verbCite', extract: 'panel.verbExtract' };
+const VERB_TEXT = { observe: 'panel.verbObserve', scroll: 'panel.verbScroll', wait: 'panel.verbWait', back: 'panel.verbBack', forward: 'panel.verbForward', done: 'panel.verbDone', undo: 'panel.verbUndo', say: 'panel.verbSay', cite: 'panel.verbCite', extract: 'panel.verbExtract', help: 'panel.verbHelp' };
 // "click #1 (link "Offer")" → "click the link "Offer"": never a
 // number or technical role on screen.
 const ROLE_FR = { link: 'panel.roleLink', button: 'panel.roleButton', textbox: 'panel.roleTextbox', searchbox: 'panel.roleSearchbox', checkbox: 'panel.roleCheckbox', radio: 'panel.roleOption', combobox: 'panel.roleList', listbox: 'panel.roleList', menuitem: 'panel.roleMenuitem', tab: 'panel.roleTab', option: 'panel.roleOption', switch: 'panel.roleSwitch', slider: 'panel.roleSlider' };
@@ -384,6 +385,8 @@ function humanStep(st, confirm = null) {
   if (verb === 'open') return t('panel.stepOpen', { url: quoted ?? rest });
   if (verb === 'step') return t('panel.stepShow', { text: quoted ?? '' });
   if (verb === 'hover') return t('panel.stepHover');
+  if (st.result?.aiming) return t('panel.stepCheckXY');
+  if (verb === 'aim') return t('panel.stepAim');
   if (verb === 'clickxy') return t('panel.stepClickXY', { pos: rest.split(/\s+/).join(', ') });
   if (verb === 'dblclickxy') return t('panel.stepDblClickXY', { pos: rest.split(/\s+/).join(', ') });
   if (verb === 'drag') { const [x1, y1, x2, y2] = rest.split(/\s+/); return t('panel.stepDrag', { x1, y1, x2, y2 }); }
@@ -1221,22 +1224,33 @@ function liveText(l) {
   // The request as the voice passed it, word for word: a wrong product name shows here.
   if (l.task) parts.push(t('panel.liveTask', { text: l.task }));
   if (l.warn) parts.push(l.warn);
+  // The voice answered without asking Mokal anything (Dec 21 2026): nothing was done on the page.
+  if (l.noAction) parts.push(t('panel.liveNoAction'));
   if (l.cost > 0.005) parts.push(t('panel.liveCost', { usd: l.cost.toFixed(2) }));
   return parts.join(' · ');
 }
+// What you are saying is written in the request box (or on this line when the box holds your text).
+const dictated = dictatedText($('request'), { send, changed: () => fitRequest() });
+let dictatedAside = null;
 const answered = new Set(); // "tell me if you accept" messages already settled
 function renderVoiceLine() {
   const v = voiceState;
   const l = liveState;
   const fresh = (m) => (m && !answered.has(m) ? m : null);
   const live = liveText(l) ?? (!l?.sessionId ? fresh(l?.message) : null);
-  const msg = [fresh(v?.message), v?.noVoice, live].filter(Boolean).join(' · ');
-  $('voice-line').hidden = !msg && !v?.pending;
+  const aside = dictatedAside && t('panel.dictatedAside', { text: dictatedAside });
+  const msg = [aside, fresh(v?.message), v?.noVoice, live].filter(Boolean).join(' · ');
+  $('voice-line').hidden = !msg && !v?.pending && !l?.journal;
   $('voice-msg').textContent = msg;
   $('voice-line').classList.toggle('error', !!(v?.error || (!l?.sessionId && l?.error)));
   // Live on: the line becomes a banner (lot 5A), whatever else it says.
   $('voice-line').classList.toggle('live', !!l?.sessionId);
   $('pending-use').hidden = !v?.pending;
+  // The person's own words, offered as a request: never sent without this click.
+  const heard = l?.sessionId ? l.noAction?.you : null;
+  $('live-ask').hidden = !heard;
+  if (heard) $('live-ask').textContent = t('panel.liveAskMokal', { text: heard.length > 80 ? `${heard.slice(0, 79)}…` : heard });
+  $('live-journal').hidden = !l?.journal;
   $('voice-hint').textContent = voiceHint();
 }
 function renderVoice(v) {
@@ -1248,6 +1262,7 @@ function renderVoice(v) {
   $('mic').style.setProperty('--lvl', String(v.status === 'ecoute' ? Math.min(1, v.level ?? 0) : 0));
   if (v.pending?.code === 'consent_required' && v.pending.recipient && !awaitingConsent) showConsent(v.pending.recipient, v.pending.text, currentTarget());
   if (state) $('status').textContent = statusLine(state, v);
+  dictatedAside = dictated.render(v, v.windowId == null || v.windowId === voiceWindow());
   renderVoiceLine();
   refreshStop();
 }
@@ -1318,6 +1333,17 @@ $('pending-use').addEventListener('click', () => {
   if (voiceState?.pending?.text) { $('request').value = voiceState.pending.text; fitRequest(); }
   send({ cmd: 'mic.pending.clear' });
   $('request').focus();
+});
+$('live-ask').addEventListener('click', async () => {
+  const text = liveState?.noAction?.you;
+  if (!text) return;
+  showError(await runRequest(text, currentTarget()));
+});
+$('live-journal').addEventListener('click', async () => {
+  const r = await send({ cmd: 'live.journal' });
+  if (!r?.ok || !r.text) return showError(r);
+  try { await navigator.clipboard.writeText(r.text); showInfo(t('panel.liveJournalCopied')); }
+  catch (e) { showError({ ok: false, message: t('panel.copyFailed', { error: e.message }) }); }
 });
 $('live').addEventListener('click', async () => {
   if (liveState?.sessionId) return showError(await send({ cmd: 'live.stop' }));
@@ -1401,6 +1427,7 @@ bindAttachInputs(attachments, { button: $('attach'), input: $('attach-input'), p
 
 $('ask').addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (dictated.submit(voiceState)) return; // dictated text: the take ends and sends it, once
   const request = $('request').value.trim();
   if (!request) return;
   // During a reconnection, the displayed state predates the disconnection: the request is sent

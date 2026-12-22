@@ -3,18 +3,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { systemPrompt } from '../../extension/lib/prompt.js';
+import { TOPICS, partText } from '../../extension/lib/prompt-parts.js';
 import { zoneEndHint } from '../../extension/lib/zone-rule.js';
 import { delayLabel } from '../../extension/lib/journal.js';
 import { preReadUsable, specUsable, speculateNow, ANTICIPATE_DEFAULTS } from '../../extension/lib/anticipate.js';
 
-const prompts = { fr: systemPrompt('fr'), en: systemPrompt('en') };
-const lastRule = (p) => p.split('\n').filter((l) => l.startsWith('- ')).at(-1) ?? '';
+// Dec 22 2026: draw, path and reflex moved to the parts (prompt-parts.js), and the final example is
+// no longer a bullet: the same checks, on the base followed by its parts.
+const bases = { fr: systemPrompt('fr'), en: systemPrompt('en') };
+const withParts = (p) => [p, ...TOPICS.map(partText)].join('\n');
+const prompts = { fr: withParts(bases.fr), en: withParts(bases.en) };
+const lastLine = (p) => p.trim().split('\n').at(-1);
 const lineOf = (p, start) => p.split('\n').find((l) => l.startsWith(start)) ?? '';
 
 test('P1. Consigne : l\'exemple final ne contient pas de path ; drag sans indice « trop rapide »', () => {
+  for (const p of Object.values(bases)) {
+    assert.doesNotMatch(lastLine(p), /\bpath\b/);
+    assert.match(lastLine(p), /click #\d+/);
+  }
   for (const p of Object.values(prompts)) {
-    assert.doesNotMatch(lastRule(p), /\bpath\b/);
-    assert.match(lastRule(p), /click #\d+/);
+    assert.ok(lineOf(p, 'drag X1'));
     assert.doesNotMatch(lineOf(p, 'drag X1'), /too fast|ignores/i);
   }
 });
@@ -92,8 +100,8 @@ test('D2. Quand lancer : réglage actif, texte assez long, pause de saisie, aucu
   assert.equal(speculateNow({ ...base, count: 3 }), false);
 });
 
-test('C0/D0. Les deux anticipations qui envoient quelque chose sont éteintes par défaut', () => {
-  assert.equal(ANTICIPATE_DEFAULTS.warmCache, false);
+test('D0. La seule anticipation qui envoie quelque chose est éteinte par défaut', () => {
+  assert.equal('warmCache' in ANTICIPATE_DEFAULTS, false); // removed on Dec 22 2026
   assert.equal(ANTICIPATE_DEFAULTS.thinkAhead, false);
   assert.equal(ANTICIPATE_DEFAULTS.preRead, true); // local only, nothing leaves the machine
 });

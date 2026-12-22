@@ -2,7 +2,7 @@
 // filter. Pure, tested on its own. The current task has its full messages; an
 // older task kept only its lines and durations in the history.
 
-import { STATUS_LABELS, modeLabel, CLOCKS, CLOCK_LABELS, usageLine } from './state.js';
+import { STATUS_LABELS, modeLabel, CLOCKS, CLOCK_LABELS, usageLine, tokens } from './state.js';
 import { estimateCost, PRICES_DATE } from './prices.js';
 import { redactJournal } from './redact.js';
 import { t } from './i18n.js';
@@ -16,6 +16,21 @@ export function clocksLine(clocks) {
   return CLOCKS.map((c) => `${CLOCK_LABELS[c]} ${c === 'verifier' && !clocks[c] ? '—' : ms(clocks[c])}`).join(' · ');
 }
 
+// Where the input went, heaviest first: "anciennes demandes 180 000 (96 %) · consignes 4 400 (2 %)".
+// What the turns do not explain (questions asked while listening) is named apart.
+const MIX_LABELS = { old: 'worker.mixOld', rules: 'worker.mixRules', page: 'worker.mixPage', work: 'worker.mixWork', images: 'worker.mixImages', files: 'worker.mixFiles', other: 'worker.mixOther' };
+function mixLine(u) {
+  const total = (u?.entree ?? 0) + (u?.cacheLu ?? 0) + (u?.cacheEcrit ?? 0);
+  if (!u?.mix || !total) return '';
+  const other = total - Object.values(u.mix).reduce((a, b) => a + b, 0);
+  return Object.entries({ ...u.mix, other: other > total / 100 ? other : 0 })
+    .filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1])
+    .map(([k, n]) => {
+      const pct = Math.round((n / total) * 100);
+      return t('worker.mixPart', { what: t(MIX_LABELS[k]), n: tokens(n), pct: pct < 1 ? '< 1' : pct });
+    }).join(' · ');
+}
+
 export function buildJournal(task, secrets = []) {
   const out = [];
   out.push(t('worker.journalTitle', { id: task.id }));
@@ -27,6 +42,8 @@ export function buildJournal(task, secrets = []) {
   out.push(t('worker.journalDuration', { duration: ms(dur) }));
   if (task.clocks) out.push(t('worker.journalClocks', { clocks: clocksLine(task.clocks) }));
   if (task.usage?.tours) out.push(t('worker.journalModel', { usage: usageLine(task.usage) }));
+  const mix = mixLine(task.usage);
+  if (mix) out.push(t('worker.journalMix', { mix }));
   const usd = estimateCost(task.usage, task.brain?.model);
   if (usd != null) out.push(t('worker.journalCost', { usd: usd.toFixed(3), date: PRICES_DATE }));
   // Phase 25: every image sent to the brain (actual size, kind, preparation time).
@@ -37,7 +54,7 @@ export function buildJournal(task, secrets = []) {
     const nSent = task.imagesSent ?? sent.length;
     const tok = task.imagesTokens ?? sent.reduce((a, i) => a + i.tokens, 0);
     const hidden = (task.imagesAll ?? task.images.length) - task.images.length;
-    out.push(t('worker.journalImages', { n: nSent, tokens: tok, size: taille ? t('worker.journalImgSize', { size: t(taille === 'econome' ? 'worker.journalSizeEconome' : 'worker.journalSizeStandard') }) : '', older: hidden > 0 ? t('worker.journalImgOlder', { n: hidden }) : '' }));
+    out.push(t('worker.journalImages', { n: nSent, tokens: tok, size: taille ? t('worker.journalImgSize', { size: t({ ultra: 'worker.journalSizeUltra', econome: 'worker.journalSizeEconome' }[taille] ?? 'worker.journalSizeStandard') }) : '', older: hidden > 0 ? t('worker.journalImgOlder', { n: hidden }) : '' }));
     for (const i of task.images) out.push(`  ${i.kind === 'same' ? '—' : `${i.w}×${i.h}`} ${KIND[i.kind] ?? i.kind}${i.kind === 'zone' ? t('worker.journalImgPage', { page: i.page }) : ''}${i.prepMs != null ? t('worker.journalImgPrepared', { ms: i.prepMs }) : ''}${i.ms != null ? t('worker.journalImgTaken', { ms: i.ms }) : ''}${i.via && i.via !== 'tabCapture' ? ` · ${i.via}` : ''}${i.repli ? t('worker.journalImgFallback', { fallback: i.repli }) : ''}`);
   }
   if (task.anticipated) {

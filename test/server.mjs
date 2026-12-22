@@ -109,18 +109,12 @@ export const scripted = { replies: [], requests: [], failStatus: 0, failCount: 0
 // Lot 8: the security judge's replies ("mokal-judge" model, any fake address), apart from the
 // brain's. delayMs: answer late (time limit of the judge).
 export const judgeScript = { replies: [], requests: [], delayMs: 0 };
-function scriptTurn(res, body, rec) {
+async function scriptTurn(res, body, rec) {
   const last = lastUser(body);
   const content = Array.isArray(last?.content) ? last.content : [];
   rec.images = content.filter((c) => c.type === 'image').map((c) => ({ media_type: c.source?.media_type, length: c.source?.data?.length ?? 0, data: c.source?.data }));
   rec.lastText = userText(last);
-  // A cache warm-up (max_tokens 1): answered at once, without taking a scripted reply.
-  rec.warm = (body.max_tokens ?? 99) <= 1;
   scripted.requests.push(rec);
-  if (rec.warm) {
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-    return trickle(res, textTurn([''], { stop: 'max_tokens', usageIn: scripted.usageIn })).then(() => res.end());
-  }
   if (scripted.failStatus) {
     const st = scripted.failStatus;
     if (scripted.failCount > 0 && --scripted.failCount === 0) scripted.failStatus = 0;
@@ -128,7 +122,7 @@ function scriptTurn(res, body, rec) {
     return res.end(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'panne de test' }, request_id: 'req_test' }));
   }
   let next = scripted.replies.shift() ?? 'done\n';
-  if (typeof next === 'function') next = next({ body, all: allUserText(body), last: rec.lastText }); // computed reply (#N numbers read)
+  if (typeof next === 'function') next = await next({ body, all: allUserText(body), last: rec.lastText }); // computed reply (#N numbers read)
   // chunks: the answer in several text events (a long answer read while it streams).
   const { text, stop, chunks, thinking } = typeof next === 'string' ? { text: next } : next;
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
@@ -266,7 +260,7 @@ export async function startServer({ port = PORT, hosts = HOSTS } = {}) {
   const streams = new Map();
   const model = { requests: [] }; // requests received by the fake providers
   // Fake transcription: the test imposes the text, the status and a delay.
-  const stt = { text: 'remplis le formulaire', status: 200, delayMs: 0, requests: [] };
+  const stt = { text: 'remplis le formulaire', texts: [], status: 200, delayMs: 0, requests: [] };
   // Fake real-time service (Live): tokens, connections, received messages; the test
   // drives the current connection (rt.current.send / close).
   const rt = { mintStatus: 200, mints: [], tokens: new Set(), sessions: [], current: null, createdDelayMs: 0 };
@@ -394,11 +388,14 @@ export async function startServer({ port = PORT, hosts = HOSTS } = {}) {
         }
       }
       const rec = { at: now(), host: req.headers.host, headers: { ...req.headers }, fields, bytes: audio?.length ?? 0, webm: audio ? audio.subarray(0, 4).toString('hex') === '1a45dfa3' : false };
+      // One text per request when a queue is given (dictation-text); the answer is fixed on arrival.
+      rec.status = stt.status;
+      rec.text = stt.texts.length ? stt.texts.shift() : stt.text;
       stt.requests.push(rec);
       if (stt.delayMs) await pause(stt.delayMs);
-      res.statusCode = stt.status;
+      res.statusCode = rec.status;
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify(stt.status === 200 ? { text: stt.text } : { error: { message: 'refusé (test)' } }));
+      res.end(JSON.stringify(rec.status === 200 ? { text: rec.text } : { error: { message: 'refusé (test)' } }));
       return;
     }
 

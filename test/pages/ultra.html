@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<title>Atelier ultra</title>
+<style>
+  body { margin: 0; font: 13px "Segoe UI", sans-serif; background: #fff; color: #222; }
+  header { height: 40px; padding: 8px 16px; box-sizing: border-box; background: #f1f3f5; }
+  table { position: absolute; left: 16px; top: 56px; border-collapse: collapse; font-size: 11px; }
+  td { padding: 3px 10px 3px 0; border-bottom: 1px solid #ddd; }
+  canvas { position: absolute; left: 420px; top: 56px; border: 1px solid #999; }
+  #mdp { position: absolute; left: 16px; top: 420px; width: 180px; height: 24px; display: none; background: #fff; color: #d00; }
+</style>
+<body>
+<header><button id="valider" type="button">Valider</button> <span>Réf. ZB-421M0</span></header>
+<table><tbody id="lignes"></tbody></table>
+<input id="mdp" type="password" value="SECRET-ULTRA">
+<canvas id="plan" width="700" height="440"></canvas>
+<script>
+  // A drawing area with small round marks and labels (no element for Mokal to read), next to
+  // a table and a button. Every real press is noted in window.log, in page pixels.
+  window.log = [];
+  const files = ['thistle-941g.pdf 929.5 MB', 'willow-235g.png 997.3 KB', 'saffron-451d.txt 537.2 KB', 'walnut-748e.docx 719.3 MB', 'quartz-905a.docx 663.2 MB', 'zephyr-401m.zip 38.2 KB', 'juniper-664m.docx 203.2 KB', 'lumen-039c.txt 628.6 MB'];
+  document.getElementById('lignes').innerHTML = files.map((f) => { const [n, s, u] = f.split(' '); return `<tr><td>${n}</td><td>${s} ${u}</td></tr>`; }).join('');
+  const cv = document.getElementById('plan');
+  const g = cv.getContext('2d');
+  window.marks = [];
+  function draw(shift = 0) {
+    g.fillStyle = '#fafafa'; g.fillRect(0, 0, 700, 440); window.marks = [];
+    for (let r = 0; r < 6; r++) for (let c = 0; c < 9; c++) {
+      const x = 50 + c * 74 + shift, y = 40 + r * 70;
+      g.fillStyle = ['#2563eb', '#16a34a', '#dc2626', '#d97706'][(r + c) % 4]; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill();
+      g.fillStyle = '#333'; g.font = '9px "Segoe UI"'; g.textAlign = 'center'; g.fillText(`P${r + 1}${c + 1}`, x, y + 18);
+      const b = cv.getBoundingClientRect(); window.marks.push({ name: `P${r + 1}${c + 1}`, x: b.left + 1 + x, y: b.top + 1 + y });
+    }
+  }
+  draw();
+  for (const type of ['pointerdown', 'pointerup', 'click', 'dblclick']) window.addEventListener(type, (e) => window.log.push({ type, x: e.clientX, y: e.clientY, on: e.target.id || e.target.tagName, trusted: e.isTrusted }), true);
+  window.addEventListener('keydown', (e) => window.log.push({ type: 'keydown', key: e.key, at: performance.now() }), true);
+  // The screen never settles (a game): the marks slide back and forth.
+  let timer = null;
+  window.move = (on) => { clearInterval(timer); timer = null; draw(); if (on) { let k = 0; timer = setInterval(() => draw(20 * Math.sin(k++ / 4)), 40); } return true; };
+  // One red square lights up in the drawing area for 500 ms, then goes off.
+  window.flash = (x, y) => { g.fillStyle = '#ff0000'; g.fillRect(x - 12, y - 12, 24, 24); setTimeout(() => draw(), 500); return true; };
+  // A dark block crosses the band under the table from right to left.
+  window.block = () => { const el = document.createElement('div'); el.style.cssText = 'position:absolute;top:300px;width:30px;height:40px;background:#111;left:380px'; document.body.append(el); let x = 380; const id = setInterval(() => { x -= 6; el.style.left = `${x}px`; if (x < 0) { clearInterval(id); el.remove(); } }, 16); return performance.now(); };
+</script>
+</body>
+</html>

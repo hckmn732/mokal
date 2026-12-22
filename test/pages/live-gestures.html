@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mokal — gestes directs</title>
+<style>
+  body { font: 15px system-ui, sans-serif; margin: 20px; }
+  video { display: block; width: 320px; height: 120px; margin: 0 0 12px; background: #123; }
+  .far { height: 3000px; background: linear-gradient(#fff, #dde); }
+</style>
+</head>
+<body>
+<h1>Gestes directs</h1>
+<div id="root"></div>
+<script>
+  // ?v=N videos (muted unless sound=1) · short=1: nothing to scroll · secret=1: a password field
+  // · frame=1: one video, in a frame of the page.
+  const q = new URLSearchParams(location.search);
+  function wav(seconds) {
+    const rate = 8000, n = rate * seconds, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+    v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i / rate * 2 * Math.PI * 440) * 900, true);
+    return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  }
+  const root = document.getElementById('root');
+  const src = wav(20);
+  for (let i = 0; i < Number(q.get('v') ?? 0); i++) {
+    const el = document.createElement('video');
+    el.id = `v${i}`; el.src = src; el.loop = true; el.muted = q.get('sound') !== '1'; el.playsInline = true;
+    el.setAttribute('aria-label', `Vidéo ${i}`);
+    root.append(el);
+  }
+  if (q.get('secret') === '1') root.insertAdjacentHTML('beforeend', '<input type="password" aria-label="Mot de passe">');
+  if (q.get('frame') === '1') root.insertAdjacentHTML('beforeend', '<iframe id="f" width="400" height="180" src="/pages/live-gestures.html?v=1&short=1&inner=1"></iframe>');
+  if (q.get('short') !== '1') root.insertAdjacentHTML('beforeend', '<div class="far"></div><p>Fin de la page</p>');
+</script>
+</body>
+</html>

@@ -6,7 +6,7 @@
 import { sleep } from './cdp.mjs';
 import { setup, teardown, tab, save, extIdForPath } from './harness.mjs';
 import { buildTestExtension } from './build.mjs';
-import { openDiscussion, openSettings, BRAIN_TEXT } from './discussion.mjs';
+import { openDiscussion } from './discussion.mjs';
 
 const results = [];
 function check(name, cond, detail) {
@@ -136,6 +136,41 @@ try {
   await P("$('confirm-no').click(); return true;");
   x = await waitEnd(id);
   check('open (adresse choisie par le modèle) : confirmation demandée, refus respecté', /c'est le modèle qui l'a choisie/.test(conf ?? '') && lines(x)[0]?.code === 'confirmation_declined' && (await activeUrl()).includes('nav-a.html'), { conf, l: lines(x) });
+
+  // 6b. Guardrail "adresses" (Dec 22 2026, frozen before the code). Off: the address chosen by the
+  // model opens at once (N2, N3 with tab open); what commits still asks (N4); on again: it asks (N5).
+  const shown = () => P("return !$('confirm').hidden && $('confirm-why').textContent;");
+  const watchConfirm = (id) => (async () => { let seen = null; for (;;) { const y = await task(); seen ??= await shown().catch(() => null) || null; if (y?.id !== id || !['en_cours', 'en_pause'].includes(y.status)) return seen; await sleep(60); } })();
+  await goA();
+  await T('await t.settings.setSettings({ guards: { adresses: false } }); return true;');
+  ({ id } = await start([`open "${urlC}"`, 'observe', 'done'], { request: 'lis la page' }));
+  let asked = watchConfirm(id);
+  x = await waitEnd(id);
+  L = lines(x);
+  asked = await asked;
+  check('N2. « adresses » éteint : open d\'une adresse choisie par le modèle, sans confirmation, page lue', x?.status === 'terminee' && L[0]?.ok && !L[0].confirme && !asked && L[1]?.elements >= 1 && (await activeUrl()).includes('127.0.0.3'), { asked, l: L, url: await activeUrl() });
+  await goA();
+  ({ id } = await start([`tab open "${urlC}"`, 'tab close 2', 'done'], { request: 'lis la page' }));
+  asked = watchConfirm(id);
+  x = await waitEnd(id);
+  L = lines(x);
+  asked = await asked;
+  check('N3. « adresses » éteint : tab open, sans confirmation', x?.status === 'terminee' && L[0]?.ok && !asked, { asked, l: L });
+  await goA();
+  await pageVal("(document.body.insertAdjacentHTML('afterbegin', '<button id=payer onclick=\"window.__paye = 1\">Payer 20 €</button>'), true)");
+  const nPay = await nOf('Payer 20 €');
+  ({ id } = await start(['observe', `click #${nPay}`, 'done'], { request: 'lis la page' }));
+  asked = await waitFor(shown, 8000);
+  await P("$('confirm-no').click(); return true;");
+  x = await waitEnd(id);
+  check('N4. « adresses » éteint, « confirmations » allumé : ce qui engage demande toujours ton accord', !!asked && lines(x).some((s) => s.code === 'confirmation_declined') && !(await pageVal('window.__paye')), { asked, l: lines(x) });
+  await goA();
+  await T('await t.settings.setSettings({ guards: { adresses: true } }); return true;');
+  ({ id } = await start([`open "${urlC}"`, 'done'], { request: 'lis la page' }));
+  asked = await waitFor(shown, 8000);
+  await P("$('confirm-no').click(); return true;");
+  x = await waitEnd(id);
+  check('N5. « adresses » rallumé : la confirmation revient aussitôt', /c'est le modèle qui l'a choisie/.test(asked ?? '') && lines(x)[0]?.code === 'confirmation_declined', { asked, l: lines(x) });
 
   // 7. Link that opens in a new tab (Drive, real click): the task follows.
   await P("document.querySelector('input[value=drive]').click(); return true;");

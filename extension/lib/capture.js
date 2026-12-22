@@ -15,6 +15,7 @@ import { check, inScope } from './scope.js';
 
 const START_DEADLINE_MS = 3000;
 const SNAPSHOT_DEADLINE_MS = 1000;
+const ULTRA_DEADLINE_MS = 4000;
 const VISIBLE_DEADLINE_MS = 2000;
 const VISIBLE_MIN_INTERVAL_MS = 520; // Chrome limit: 2 per second
 // Phase 22: frames scaled down to 1024 px wide (tokens: about 870 instead of 1,370).
@@ -32,6 +33,12 @@ export async function ensureOffscreen() {
     reasons: ['USER_MEDIA', 'AUDIO_PLAYBACK', 'WEB_RTC'],
     justification: 'Read the image of the current page, the microphone while speaking, and hold the Live mode voice connection.',
   });
+}
+
+// "Ultra thrifty": the image composer made ready while you write, on made-up pages (no image taken).
+export async function warmComposer() {
+  await ensureOffscreen();
+  await toOffscreen('warm-composer');
 }
 
 let streamTab = null;
@@ -77,10 +84,12 @@ export async function startStream(tabId, { maxW = MAX_W, fps = 30, ear = null } 
 // received at least 150 ms later (the stream lags behind the display).
 // Phase 22: maxW (downscaling), secrets (blacked-out rectangles), compare ('reset': new
 // reference; 'sent': compare with the last frame sent; null: frame only).
-export async function snapshot({ freshAfter = 0, maxW = MAX_W, secrets = null, compare = null, zone = null, grid = false, crop = null, space = null } = {}) {
+// Dec 22 2026: ultra ({ w: tab width }: "Ultra thrifty" image), closeup (area of the page at its
+// real size). Composing takes longer than a reduction, above all on a slow computer.
+export async function snapshot({ freshAfter = 0, maxW = MAX_W, secrets = null, compare = null, zone = null, grid = false, crop = null, space = null, ultra = null, closeup = null } = {}) {
   if (streamTab === null) throw new MokalError('capture_inactive', t('worker.captureInactive'));
-  const r = await withDeadline(toOffscreen('capture-snapshot', { freshAfter, maxW, secrets, compare, zone, grid, crop, space, uiLang: getLang() }), SNAPSHOT_DEADLINE_MS,
-    'capture_no_response', t('worker.captureNoImageMs', { ms: SNAPSHOT_DEADLINE_MS }));
+  const r = await withDeadline(toOffscreen('capture-snapshot', { freshAfter, maxW, secrets, compare, zone, grid, crop, space, ultra, closeup, uiLang: getLang() }), ultra ? ULTRA_DEADLINE_MS : SNAPSHOT_DEADLINE_MS,
+    'capture_no_response', t('worker.captureNoImageMs', { ms: ultra ? ULTRA_DEADLINE_MS : SNAPSHOT_DEADLINE_MS }));
   if (!r?.ok) throw new MokalError(r?.code ?? 'capture_failed', r?.message ?? t('worker.captureFailed'));
   return r; // { ok, kind, dataUrl?, box?, width, height, ageMs, via: 'tabCapture' }
 }
@@ -101,9 +110,9 @@ export async function filmStream({ ms = 3000, maxShots = 8, maxW = MAX_W, secret
 }
 
 // Fallback: capturing the visible page goes through the same preparation.
-export async function processVisible(shot, { maxW = MAX_W, secrets = null, compare = null, zone = null, grid = false, crop = null, space = null } = {}) {
+export async function processVisible(shot, { maxW = MAX_W, secrets = null, compare = null, zone = null, grid = false, crop = null, space = null, ultra = null, closeup = null } = {}) {
   await ensureOffscreen();
-  const r = await withDeadline(toOffscreen('image-process', { dataUrl: shot.dataUrl, maxW, secrets, compare, zone, grid, crop, space }), SNAPSHOT_DEADLINE_MS * 2,
+  const r = await withDeadline(toOffscreen('image-process', { dataUrl: shot.dataUrl, maxW, secrets, compare, zone, grid, crop, space, ultra, closeup }), ultra ? ULTRA_DEADLINE_MS : SNAPSHOT_DEADLINE_MS * 2,
     'capture_no_response', t('worker.captureNotPrepared'));
   if (!r?.ok) throw new MokalError(r?.code ?? 'capture_failed', r?.message ?? t('worker.capturePrepareFailed'));
   return { ...r, via: shot.via };
@@ -126,7 +135,7 @@ export async function stopStream() {
 // Fallback without a stream: a queue enforces the minimum interval between two calls.
 let lastVisible = 0;
 let queue = Promise.resolve();
-export function captureVisible(windowId) {
+export function captureVisible(windowId, { quality = 70 } = {}) {
   const run = async () => {
     const wait = lastVisible + VISIBLE_MIN_INTERVAL_MS - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -136,7 +145,7 @@ export function captureVisible(windowId) {
       const [shown] = await chrome.tabs.query(windowId == null ? { active: true, lastFocusedWindow: true } : { active: true, windowId }).catch(() => []);
       if (!shown || !(await inScope(shown.id))) return { ok: false, code: 'out_of_scope', message: t('worker.outOfScope') };
       const dataUrl = await withDeadline(
-        chrome.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 70 }),
+        chrome.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality }),
         VISIBLE_DEADLINE_MS, 'capture_no_response', t('worker.captureVisibleNoResponse', { s: VISIBLE_DEADLINE_MS / 1000 }));
       return { ok: true, dataUrl, via: 'captureVisibleTab' };
     } catch (e) {

@@ -349,7 +349,10 @@ async function run(part) {
     await T('t.watchVoice(); return true;');
     const voice = () => T('return t.voice.getVoiceState();');
     const take = async (text, geste = 'bascule', holdMs = 0) => {
-      stt.text = text;
+      // Dec 22 2026: the open microphone is transcribed in pieces too. The fake service gives the
+      // sentence once (first piece), not once per piece, except for the held press of scenario 23.
+      stt.texts = geste === 'bascule' ? [text] : [];
+      stt.text = geste === 'bascule' ? '' : text;
       const s0 = stt.requests.length;
       await T('t.voiceLog.length = 0; return true;');
       const st = await T(`return t.voice.startTake({ windowId: ${windowId}, geste: ${J(geste)} });`);

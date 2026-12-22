@@ -26,7 +26,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (sender.id !== chrome.runtime.id || sender.tab) return;
   const handlers = {
     'capture-start': start, 'capture-snapshot': snap, 'capture-stop': stop,
-    'capture-settle': settleFrames, 'capture-film': filmFrames, 'image-process': processImage, 'vision-reset': async () => work({ op: 'reset' }),
+    'capture-settle': settleFrames, 'capture-film': filmFrames, 'image-process': processImage, 'vision-reset': async () => work({ op: 'reset' }), 'warm-composer': async () => work({ op: 'warm-composer' }),
     'mic-start': micStart, 'mic-stop': micStop, 'mic-status': async () => micStatus(), 'worker-boot': async () => workerBoot(),
     // Live: OpenAI Realtime protocol (OpenAI, Fish) or Gemini Live Duplex (WebRTC).
     'live-start': async (m) => (realtimeRunning() || geminiRunning() ? { ok: false, code: 'live_running', message: t('voice.liveRunning') }
@@ -66,7 +66,10 @@ async function start({ streamId, maxW = 1024, fps: want = 30, audio = false, ear
   // Page proportions kept (no black bars): measured in phase 25, Chrome
   // keeps them only if the requested minimum is square (2 × 2) and the maximum is not;
   // otherwise it delivers a fixed size and adds bars (offset clicks, wasted tokens).
-  const box = maxW <= 640 ? { minWidth: 2, minHeight: 2, maxWidth: 640, maxHeight: 800 } : { minWidth: 2, minHeight: 2, maxWidth: 1280, maxHeight: 800 };
+  // "Ultra thrifty" (maxW 2560) enlarges the small texts of the page: it needs all its pixels.
+  const [maxWidth, maxHeight] = maxW <= 640 ? [640, 800] : maxW <= 1280 ? [1280, 800] : [2560, 1600];
+  const box = { minWidth: 2, minHeight: 2, maxWidth, maxHeight };
+  if (maxW > 1280) work({ op: 'warm-composer' });
   stream = await navigator.mediaDevices.getUserMedia({
     audio: audio ? { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } } : false,
     video: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId, ...box, maxFrameRate: fps } },
@@ -127,7 +130,7 @@ function work(msg) {
   });
 }
 
-async function snap({ freshAfter = 0, maxW = 1024, secrets = null, compare = null, zone = null, grid = false, crop = null, space = null } = {}) {
+async function snap({ freshAfter = 0, maxW = 1024, secrets = null, compare = null, zone = null, grid = false, crop = null, space = null, ultra = null, closeup = null } = {}) {
   const t0 = performance.now();
   // The stream lags ~30 to 100 ms behind the display: an image received just after
   // the overlay is hidden may still show it. We take the last image received
@@ -140,7 +143,7 @@ async function snap({ freshAfter = 0, maxW = 1024, secrets = null, compare = nul
   }
   if (!latest) return fail('capture_no_image', t('voice.streamNoImage'));
   const { frame, at } = latest;
-  const r = await work({ op: 'prepare', frame: frame.clone(), maxW, secrets, compare, zone, grid, crop, space });
+  const r = await work({ op: 'prepare', frame: frame.clone(), maxW, secrets, compare, zone, grid, crop, space, ultra, closeup });
   if (!r.ok) return fail('capture_failed', r.message);
   return { ...r, ok: true, ageMs: Date.now() - at, at, via: 'tabCapture' };
 }
@@ -235,8 +238,8 @@ async function filmFrames({ ms = 3000, maxShots = 8, maxW = 1024, secrets = null
 }
 
 // Fallback (capture of the visible page): same preparation as stream images.
-async function processImage({ dataUrl, maxW = 1024, secrets = null, compare = null, zone = null, grid = false, crop = null, space = null }) {
+async function processImage({ dataUrl, maxW = 1024, secrets = null, compare = null, zone = null, grid = false, crop = null, space = null, ultra = null, closeup = null }) {
   const blob = await (await fetch(dataUrl)).blob();
-  const r = await work({ op: 'prepare', blob, maxW, secrets, compare, zone, grid, crop, space });
+  const r = await work({ op: 'prepare', blob, maxW, secrets, compare, zone, grid, crop, space, ultra, closeup });
   return r.ok ? r : fail('capture_failed', r.message);
 }

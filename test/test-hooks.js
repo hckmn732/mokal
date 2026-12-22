@@ -25,6 +25,7 @@ import { buildJournal } from './lib/journal.js';
 import * as providers from './lib/models/providers.js';
 import * as instant from './lib/instant.js';
 import * as vision from './lib/task/vision.js';
+import * as viewMap from './lib/view-map.js';
 import * as anticipate from './lib/anticipate-run.js';
 import * as scope from './lib/scope.js';
 import * as access from './lib/access.js';
@@ -178,6 +179,7 @@ globalThis.mokalTest = {
   providers,
   instant,
   vision,
+  viewMap,
   anticipate,
   access,
   i18n,
@@ -202,7 +204,7 @@ globalThis.mokalTest = {
   watchLive() { this.liveLog = []; live.subscribe((l) => this.liveLog.push({ t: Date.now(), status: l.status, listening: l.listening, speaking: l.speaking, message: l.message, cuts: l.cuts ?? 0 })); return true; },
   // Voice tracking for tests: each state pushed to the panel, timestamped.
   voiceLog: [],
-  watchVoice() { this.voiceLog = []; voice.subscribe((v) => this.voiceLog.push({ t: Date.now(), status: v.status, speaking: v.speaking, level: v.level, message: v.message, heard: v.heard })); return true; },
+  watchVoice() { this.voiceLog = []; voice.subscribe((v) => this.voiceLog.push({ t: Date.now(), status: v.status, speaking: v.speaking, level: v.level, message: v.message, heard: v.heard, partial: v.partial })); return true; },
   openPanel: (windowId) => chrome.sidePanel.open({ windowId }),
   endDrive,
   tabByUrl,

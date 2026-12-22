@@ -64,22 +64,6 @@ export async function warm(s) {
 }
 export const resetWarm = () => { lastWarm = 0; };
 
-// Anticipation C: the provider's prompt cache prepared before you submit (Anthropic only; same
-// consent and key checks as a turn). Billed: a cache write, and at most one output token.
-export async function warmPrompt(s, { system, signal }) {
-  if (s.provider !== 'anthropic') return { ok: false };
-  const rec = recipient(s);
-  if (!(await hasConsent(rec))) throw new MokalError('consent_required', t('voice.noConsentNothingSent', { origin: rec.origin }));
-  const key = await getKey(brainSlot(s));
-  if (!key) throw new MokalError('key_missing', t('voice.keyMissing', { who: whoOf(s) }));
-  try {
-    await anthropic.warmCache({ cfg: s.anthropic, key, system, signal, who: whoFull(s) });
-    return { ok: true };
-  } catch (e) {
-    throw new MokalError('provider_error', redact(String(e?.message ?? e), [key, ...knownSecrets()]));
-  }
-}
-
 export async function* modelTurn(s, { system, messages, signal, clock, out }) {
   const anthropicFormat = s.provider === 'openai' && s.openai.format === 'anthropic';
   const adapter = anthropicFormat ? anthropic : ADAPTERS[s.provider];

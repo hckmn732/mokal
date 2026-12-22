@@ -10,7 +10,7 @@ const MAX = 30;
 const STEPS_MAX = 25;
 export const NAME_MAX = 60;
 // Reading, talking and drawing lines are not steps to redo.
-const NOT_ACTIONS = /^(observe|look|zoom|say|cite|done|wait|remember|highlight|circle|point|arrow|note|ask)\b/i;
+const NOT_ACTIONS = /^(observe|look|zoom|say|cite|done|wait|remember|highlight|circle|point|arrow|note|ask|help)\b/i;
 
 export const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
 export function actionSteps(steps) {

@@ -19,13 +19,20 @@ import { run, dispatch, state } from './core.js';
 import { injectFiles } from '../page-text.js';
 import { t } from '../i18n.js';
 import { scopedExec, inScope } from '../scope.js';
+import { pagePoint, pageRect, viewPoint, viewRect, pageHeight } from '../view-map.js';
 
 // Settings of the task being started (image size, markers, grid, fps, listening).
 export function configureVision(settings) {
   imageSpace = null; // coordinates are valid for an image of this task
+  closeup = null;
+  touched = false;
+  litAreas = null;
+  drawnOn = null;
   streamRefused = null;
   imageMode = IMAGE_MODES[settings.image] ?? IMAGE_MODES.standard;
-  showGrid = true; // coordinate grid on the images the brain receives (never shown to you)
+  // Coordinate grid on the images the brain receives (never shown to you). None on the small ones:
+  // it would cover their texts.
+  showGrid = !imageMode.ultra;
   streamFps = settings.fps ?? 30;
   // Listening: its own setting, off by default (A3); the view no longer turns it on.
   streamEarCfg = settings.ecoute ? { lang: settings.voice?.lang?.split('-')[0] ?? 'fr', transcribe: true } : null;
@@ -39,7 +46,8 @@ export function ensureEar(settings) {
   streamEarCfg ??= { lang: settings.voice?.lang?.split('-')[0] ?? 'fr', transcribe: true };
 }
 
-// Coordinate frame (clickxy, drag): the size of the last whole image.
+// Coordinate frame (clickxy, drag): the size of the last whole image, with its map in
+// "Ultra thrifty" (lib/view-map.js turns its points into points of the page).
 export const getImageSpace = () => imageSpace;
 // An image taken in advance (lib/anticipate-run.js) becomes the task's: its coordinates count.
 export function restoreImageSpace(space) { if (space) imageSpace = { ...space }; }
@@ -64,8 +72,14 @@ export const getLastImage = () => lastImage;
 let imageSpace = null;
 // Phase 25: size of the current task's images ("Image size" setting).
 //   standard: 1024 px, area alone under 30% (12 px margin);
-//   econome:  640 px, area alone under 50% (6 px margin).
-const IMAGE_MODES = { standard: { maxW: 1024, zone: { zoneMax: 0.3, pad: 12 } }, econome: { maxW: 640, zone: { zoneMax: 0.5, pad: 6 } } };
+//   econome:  640 px, area alone under 50% (6 px margin);
+//   ultra (Dec 22 2026): 200 tokens at most, small texts drawn larger than their surroundings,
+//     never an area alone; captured at the page's full resolution (quality 92).
+const IMAGE_MODES = {
+  standard: { id: 'standard', maxW: 1024, zone: { zoneMax: 0.3, pad: 12 }, quality: 70 },
+  econome: { id: 'econome', maxW: 640, zone: { zoneMax: 0.5, pad: 6 }, quality: 70 },
+  ultra: { id: 'ultra', maxW: 2560, zone: { zoneMax: 0, pad: 0 }, quality: 92, ultra: true },
+};
 let imageMode = IMAGE_MODES.standard;
 // #N markers in the page during reading ("reperes" setting); when off, only
 // personal fields stay flagged.
@@ -74,8 +88,22 @@ let showGrid = false; // coordinate grid on the images
 let streamFps = 30;
 // Phase 26: listening (ear + screen gate + page reading).
 let streamEarCfg = null;
-// Tokens of an image at Claude (≈ width × height ÷ 750): estimate for the report.
-const imageTokens = (w, h) => (w && h ? Math.ceil((w * h) / 750) : 0);
+// The latest close-up of the page (zoom, or the check of a click) in "Ultra thrifty": aim takes
+// its coordinates in it. asked: the point of the whole image it was made for.
+let closeup = null;
+export const getCloseup = () => closeup;
+export const dropCloseup = () => { closeup = null; };
+// Something was done on the page since its last image: a close-up made before no longer shows it,
+// and the places of the reading may have moved.
+let touched = false;
+export const pageTouched = () => { closeup = null; touched = true; };
+// Wide places that lit up in the last film ({ tabId, rects }, in page widths): a click in one of
+// them is right wherever it lands.
+let litAreas = null;
+const LIT_PX = 60;
+// Tokens of an image at Claude: estimate for the report (width × height ÷ 750); exact count of
+// its 28-pixel squares in "Ultra thrifty", which is built on them.
+const imageTokens = (w, h) => (!w || !h ? 0 : imageMode.ultra ? Math.ceil(w / 28) * Math.ceil(h / 28) : Math.ceil((w * h) / 750));
 // An image sent to the brain: counted in the gauge and recorded for the log.
 export function noteImage(res) {
   const zone = res.kind === 'zone';
@@ -83,7 +111,7 @@ export function noteImage(res) {
   const h = zone ? res.box?.h : res.height;
   const tokens = imageTokens(w, h);
   dispatch({ type: 'usage.add', images: tokens });
-  dispatch({ type: 'image.add', kind: res.kind ?? 'full', w, h, page: `${res.width}×${res.height}`, tokens, prepMs: res.prepMs ?? null, via: res.via, taille: imageMode === IMAGE_MODES.econome ? 'econome' : 'standard', ms: res.ms != null ? Math.round(res.ms) : null, repli: res.repli ?? null });
+  dispatch({ type: 'image.add', kind: res.kind ?? 'full', w, h, page: `${res.width}×${res.height}`, tokens, prepMs: res.prepMs ?? null, via: res.via, taille: imageMode.id, ms: res.ms != null ? Math.round(res.ms) : null, repli: res.repli ?? null });
 }
 // Mokal's overlay is never in the image: hidden during the capture.
 // Measured (phase 5): right after it starts, the tabCapture stream does not deliver
@@ -114,6 +142,7 @@ let streamRefused = null;
 // A tab whose screen never settled at the last image (animation, game): the next images
 // wait 300 ms at most, or they would keep missing what blinks.
 let movingTab = null;
+export const keepsMoving = (tabId) => movingTab === tabId;
 // After an action whose effect Mokal already saw in the page (navigation, page changed), the
 // image only waits for the end of an animation: 400 ms at most instead of 1.2 s.
 export const REACTED_SETTLE_MS = 400;
@@ -122,6 +151,13 @@ let lastPageCalm = null;
 export const pageCalmAtLastLook = () => lastPageCalm;
 export const resetPageCalm = () => { lastPageCalm = null; };
 export const retryStream = () => { streamRefused = null; };
+
+// The page a shape was drawn on by hand in this task: its images keep one scale both ways.
+let drawnOn = null;
+const pageKey = (tabId) => `${tabId} ${getLastObservation()?.obs.origin ?? ''}`;
+// What a capture needs for an "Ultra thrifty" image: the width of the tab, whatever the density of
+// the screen. fail: the bench makes the composer fail.
+const ultraOptions = (tab) => (imageMode.ultra ? { ultra: { w: tab?.width ?? 0, even: !!tab && drawnOn === pageKey(tab.id), fail: globalThis.__mokalUltraFails === true } } : {});
 
 export async function look(target, { compare = 'reset', settle = false, whole = false } = {}) {
   const t0 = performance.now();
@@ -134,14 +170,18 @@ export async function look(target, { compare = 'reset', settle = false, whole = 
   // "secrets blacked out" guardrail off: nothing is blacked out.
   const sec = guard('noircirSecrets') ? await secretRects(target.tabId) : { ok: true, data: null };
   if (!sec.ok) return { ok: false, code: sec.code, message: sec.message };
+  // The map of the last image is lost (another tab, a film before any image): a whole one.
+  if (imageMode.ultra && imageSpace?.tabId !== target.tabId) compare = 'reset';
   if (compare === 'reset') await resetVision();
+  const tab = await chrome.tabs.get(target.tabId).catch(() => null);
   // whole: never a "changed area" alone (Capture mode), the model keeps the overall view.
-  const prep = { secrets: sec.data, compare, maxW: imageMode.maxW, zone: whole ? { ...imageMode.zone, zoneMax: 0 } : imageMode.zone, grid: showGrid };
+  const prep = { secrets: sec.data, compare, maxW: imageMode.maxW, zone: whole ? { ...imageMode.zone, zoneMax: 0 } : imageMode.zone, grid: showGrid, ...ultraOptions(tab) };
+  const quality = imageMode.quality;
   const nMasked = sec.data?.rects.length ?? 0;
   const cleanAfter = await overlay.hide(target.tabId);
   tl = lap('look.calque_masque', tl);
   // Lot 2: the task's tab may be hidden; your screen is never switched for a picture.
-  const shown = (await chrome.tabs.get(target.tabId).catch(() => null))?.active === true;
+  const shown = tab?.active === true;
   try {
     let fresh = false;
     if (streamRefused === target.tabId) firstError = { code: 'capture_not_allowed', message: t('task.streamRefused') };
@@ -197,7 +237,7 @@ export async function look(target, { compare = 'reset', settle = false, whole = 
       try {
         if (!isAttached(target.tabId) && state.task?.mode !== 'drive') throw new Error('no drive');
         const s = await driveSession(target.tabId);
-        const { data } = await s.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
+        const { data } = await s.send('Page.captureScreenshot', { format: 'jpeg', quality });
         tl = lap('look.debug_capture', tl);
         shot = await processVisible({ dataUrl: `data:image/jpeg;base64,${data}`, via: 'debugger' }, prep);
         tl = lap('look.lente_preparation', tl);
@@ -220,7 +260,7 @@ export async function look(target, { compare = 'reset', settle = false, whole = 
           tl = lap('look.page_calme', tl);
         }
         const s = await driveSession(target.tabId);
-        const { data } = await s.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
+        const { data } = await s.send('Page.captureScreenshot', { format: 'jpeg', quality });
         tl = lap('look.debug_capture', tl);
         shot = await processVisible({ dataUrl: `data:image/jpeg;base64,${data}`, via: 'debugger' }, prep);
         tl = lap('look.lente_preparation', tl);
@@ -231,7 +271,7 @@ export async function look(target, { compare = 'reset', settle = false, whole = 
     if (!shot) {
       try {
         if (settle) { await sleep(300); tl = lap('look.lente_attente300', tl); }
-        const raw = await captureVisible(target.windowId);
+        const raw = await captureVisible(target.windowId, { quality });
         tl = lap('look.lente_capture', tl);
         shot = await processVisible(raw, prep);
         tl = lap('look.lente_preparation', tl);
@@ -243,7 +283,12 @@ export async function look(target, { compare = 'reset', settle = false, whole = 
     await overlay.show(target.tabId);
     tl = lap('look.calque_remis', tl);
   }
-  if (shot.width) imageSpace = { tabId: target.tabId, w: shot.width, h: shot.height };
+  touched = false;
+  // "Ultra thrifty", screen unchanged: the last image and its map still hold.
+  if (shot.width && !(imageMode.ultra && shot.kind === 'same')) {
+    imageSpace = { tabId: target.tabId, w: shot.width, h: shot.height, ...(shot.map ? { map: shot.map } : {}) };
+    closeup = null;
+  }
   if (shot.kind === 'same') return { ok: true, kind: 'same', via: shot.via, repli: firstError?.code, width: shot.width, height: shot.height, prepMs: shot.prepMs, prepLap: shot.prepLap, ms: performance.now() - t0, masques: nMasked, message: t('task.screenUnchanged') };
   lastImage = { tabId: target.tabId, dataUrl: shot.dataUrl };
   const octets = Math.round((shot.dataUrl.length - shot.dataUrl.indexOf(',') - 1) * 0.75);
@@ -275,7 +320,7 @@ export async function filmShot(target, cmd, { images = true } = {}) {
   let r;
   let pageEvents = null;
   try {
-    r = await filmStream({ ms: cmd.s * 1000, maxShots: images ? 8 : 0, maxW: imageMode.maxW, secrets: sec.data, freshAfter: cleanAfter });
+    r = await filmStream({ ms: cmd.s * 1000, maxShots: images ? 8 : 0, maxW: imageMode.ultra ? IMAGE_MODES.econome.maxW : imageMode.maxW, secrets: sec.data, freshAfter: cleanAfter });
   } catch (e) {
     return { ok: false, code: e.code ?? 'film_failed', message: t('task.filmFailed', { error: e.message }) };
   } finally {
@@ -290,22 +335,37 @@ export async function filmShot(target, cmd, { images = true } = {}) {
     const sig = (d) => JSON.stringify((d?.rects ?? []).map((x) => [Math.round(x.x), Math.round(x.y), Math.round(x.w), Math.round(x.h)]));
     if (!end.ok || sig(end.data) !== sig(sec.data)) { r.strip = null; r.stripDropped = true; }
   }
-  imageSpace = { tabId: target.tabId, w: r.width, h: r.height };
+  // Places are given in the coordinates of the image the brain has: in "Ultra thrifty", those of
+  // the last one if there is one; otherwise those of a whole image at the film's scale.
+  const filmed = { tabId: target.tabId, w: r.width, h: r.height };
+  const own = imageSpace?.tabId === target.tabId && imageSpace.map ? imageSpace : null;
+  if (!own) imageSpace = filmed;
+  const onImage = (g) => {
+    if (!own) return g;
+    const p = pageRect(filmed, { x: g.cx - g.w / 2, y: g.cy - g.h / 2, w: g.w, h: g.h }, 1);
+    const c = viewPoint(own, p.x + p.w / 2, p.y + p.h / 2, 1);
+    const v = viewRect(own, p, 1);
+    return { cx: Math.round(c.x), cy: Math.round(c.y), w: Math.round(v.w), h: Math.round(v.h) };
+  };
+  const width = (await chrome.tabs.get(target.tabId).catch(() => null))?.width ?? r.width;
+  litAreas = { tabId: target.tabId, rects: r.events.flatMap((ev) => ev.regions).filter((g) => g.sign > 0 && (Math.min(g.w, g.h) * width) / r.width >= LIT_PX)
+    .map((g) => pageRect(filmed, { x: g.cx - g.w / 2, y: g.cy - g.h / 2, w: g.w, h: g.h }, 1)) };
   const fmt = (ms) => (ms / 1000).toFixed(2);
   const lines = [];
   for (const ev of r.events) {
     for (const g of ev.regions) {
-      lines.push(t(g.sign > 0 ? 'task.filmLit' : 'task.filmOff', { s: fmt(ev.at), x: g.cx, y: g.cy, w: g.w, h: g.h }));
+      const v = onImage(g);
+      lines.push(t(g.sign > 0 ? 'task.filmLit' : 'task.filmOff', { s: fmt(ev.at), x: v.cx, y: v.cy, w: v.w, h: v.h }));
       if (lines.length >= 40) break;
     }
     if (lines.length >= 40) break;
   }
   // The page's own changes (read the state when there is one). Every change is a
   // numbered element: the brain clicks #N, the contact sheet is not needed (≈ 900 tokens saved).
-  const pageLines = filmPageLines(pageEvents, r);
+  const pageLines = filmPageLines(pageEvents, r, imageSpace);
   const byNumber = pageLines.length > 0 && pageEvents.events.every((e) => e.n !== null);
   if (byNumber && r.strip) r.strip = null;
-  const head = t('task.filmHead', { s: cmd.s, images: r.images, n: r.events.length, w: r.width, h: r.height });
+  const head = t('task.filmHead', { s: cmd.s, images: r.images, n: r.events.length, w: imageSpace.w, h: imageSpace.h });
   if (r.strip) lastImage = { tabId: target.tabId, dataUrl: r.strip.dataUrl };
   const nothing = !r.events.length && !pageLines.length;
   const tail = [nothing ? t('task.filmNothing') : r.strip ? t('task.filmSheet') : '', byNumber ? t('task.filmByNumber') : '', r.stripDropped ? t('task.filmSecretMoved') : '', opened ? t('task.filmLateStart') : ''].filter(Boolean).join(' ');
@@ -329,55 +389,131 @@ async function filmDom(tabId, fn) {
 }
 
 // One line per change of the page, on the film's clock, in image coordinates (clickxy).
-function filmPageLines(pe, r) {
+function filmPageLines(pe, r, space) {
   if (!pe?.ok || !pe.events?.length) return [];
-  const k = pe.vw ? r.width / pe.vw : 1;
+  const onImage = (e) => viewRect(space, e, pe.vw || r.width);
   const at = (e) => (Math.max(0, pe.t0 + e.at - (r.t0Wall ?? pe.t0)) / 1000).toFixed(2);
-  const who = (e) => (e.n !== null
-    ? t(e.name ? 'task.filmElemNamed' : 'task.filmElem', { n: e.n, name: e.name })
-    : t('task.filmArea', { x: Math.round(e.x * k), y: Math.round(e.y * k), w: Math.round(e.w * k), h: Math.round(e.h * k) }));
+  const area = (v) => t('task.filmArea', { x: Math.round(v.x), y: Math.round(v.y), w: Math.round(v.w), h: Math.round(v.h) });
+  const who = (e) => (e.n !== null ? t(e.name ? 'task.filmElemNamed' : 'task.filmElem', { n: e.n, name: e.name }) : area(onImage(e)));
   return pe.events.slice(0, 40).map((e) => (e.continuous
     ? t('task.filmPageContinuous', { s: at(e), who: who(e), count: e.continuous })
     : t('task.filmPageChange', { s: at(e), who: who(e), change: e.change })));
 }
 
 // `zoom X Y L H`, the area of the last image at the page's full
-// resolution. Coordinates remain those of the whole image (its grid shows them).
+// resolution. Coordinates remain those of the whole image (its grid shows them); in "Ultra
+// thrifty", the close-up has its own, for aim.
 export async function zoomShot(target, cmd) {
   const sp = imageSpace;
   if (!sp || sp.tabId !== target.tabId) return { ok: false, code: 'zoom_no_image', message: t('task.zoomNoImage') };
   const x = Math.max(0, Math.min(cmd.x, sp.w - 16));
   const y = Math.max(0, Math.min(cmd.y, sp.h - 16));
   const crop = { x, y, w: Math.max(16, Math.min(cmd.w, sp.w - x)), h: Math.max(16, Math.min(cmd.h, sp.h - y)) };
-  const prep = { crop, space: { w: sp.w, h: sp.h }, grid: showGrid };
+  if (imageMode.ultra) {
+    const res = await closeShot(target, { ...pageRect(sp, crop, 1), fit: true });
+    return res.ok ? { ...res, message: t('task.closeUp', { width: res.width, height: res.height, scale: res.scale }) } : res;
+  }
+  const shot = await fullShot(target, { crop, space: { w: sp.w, h: sp.h }, grid: showGrid });
+  if (shot.error) return shot.error;
+  return { ...shotFacts(target, shot), message: t('task.zoomed', { x: crop.x, y: crop.y, w: crop.w, h: crop.h, width: shot.width, height: shot.height, scale: shot.scale }) };
+}
+
+// Where a click by coordinates would land, shown to the brain at the page's real size before
+// anything is clicked: (x, y) of the last image, under a cross.
+export async function checkShot(target, { x, y }) {
+  const res = await closeShot(target, { ...pagePoint(imageSpace, x, y, 1), mark: true }, { asked: { x, y }, calm: true });
+  return res.ok ? { ...res, aiming: true, message: t('task.checkClick', { x, y, width: res.width, height: res.height }) } : res;
+}
+
+async function closeShot(target, area, { asked = null, calm = false } = {}) {
+  const shot = await fullShot(target, { closeup: area }, { calm });
+  if (shot.error) return shot.error;
+  closeup = { tabId: target.tabId, w: shot.width, h: shot.height, crop: shot.crop, asked };
+  return { ...shotFacts(target, shot), scale: shot.scale };
+}
+
+function shotFacts(target, shot) {
+  lastImage = { tabId: target.tabId, dataUrl: shot.dataUrl };
+  const octets = Math.round((shot.dataUrl.length - shot.dataUrl.indexOf(',') - 1) * 0.75);
+  return { ok: true, kind: 'zoom', via: shot.via, width: shot.width, height: shot.height, octets, prepMs: shot.prepMs };
+}
+
+// The page at its full resolution, prepared by the image worker. { error } if it cannot be taken.
+// calm: only if the screen, Mokal's own overlay hidden, keeps still (code image_moving otherwise).
+async function fullShot(target, prep, { calm = false } = {}) {
+  // Dec 22 2026: secret fields blacked out here too (a zoom showed them); no image if their place
+  // cannot be read.
+  const sec = guard('noircirSecrets') ? await secretRects(target.tabId) : { ok: true, data: null };
+  if (!sec.ok) return { error: { ok: false, code: sec.code, message: sec.message } };
+  const tab = await chrome.tabs.get(target.tabId).catch(() => null);
+  const options = { ...prep, secrets: sec.data, ...ultraOptions(tab) };
   const cleanAfter = await overlay.hide(target.tabId);
-  let shot;
+  const fromStream = () => snapshot({ freshAfter: cleanAfter, ...options });
+  const fromDebugger = async () => {
+    if (!isAttached(target.tabId)) throw new Error('no drive');
+    const { data } = await (await driveSession(target.tabId)).send('Page.captureScreenshot', imageMode.ultra ? { format: 'jpeg', quality: imageMode.quality } : { format: 'png' });
+    return processVisible({ dataUrl: `data:image/${imageMode.ultra ? 'jpeg' : 'png'};base64,${data}`, via: 'debugger' }, options);
+  };
+  const fromScreen = async () => processVisible(await captureVisible(target.windowId, { quality: imageMode.quality }), options);
+  // Chrome's capture is at full resolution; the stream, however, arrives already reduced
+  // (Thrifty, Standard): it only serves as a fallback. In "Ultra thrifty" the stream is whole, and
+  // faster. Hidden tab (lot 2): never captureVisibleTab (it would photograph your tab); the
+  // debugger's photo in Drive, otherwise the stream.
+  const shown = tab?.active === true;
+  const ways = imageMode.ultra ? [fromStream, fromDebugger, ...(shown ? [fromScreen] : [])] : [shown ? fromScreen : fromDebugger, fromStream];
   try {
-    // Chrome's capture is at full resolution; the stream, however, arrives already reduced
-    // (Economy): it only serves as a fallback. Hidden tab (lot 2): never captureVisibleTab
-    // (it would photograph your tab); the debugger's photo in Drive, otherwise the stream.
-    const shown = (await chrome.tabs.get(target.tabId).catch(() => null))?.active === true;
-    const full = shown
-      ? () => captureVisible(target.windowId)
-      : async () => {
-        if (!isAttached(target.tabId)) throw new Error('no drive');
-        const { data } = await (await driveSession(target.tabId)).send('Page.captureScreenshot', { format: 'png' });
-        return { dataUrl: `data:image/png;base64,${data}`, via: 'debugger' };
-      };
-    try { shot = await processVisible(await full(), prep); } catch {
-      shot = await snapshot({ freshAfter: cleanAfter, ...prep });
+    if (calm && streamTabId() === target.tabId) {
+      // Long enough for the stream to show the overlay gone, even on a slow computer: a still page
+      // must not pass for a game, its click would go unchecked. A real game pays it once.
+      const st = await settleStream({ maxMs: 1200 });
+      if (st.ok && st.posee === false) { movingTab = target.tabId; return { error: { ok: false, code: 'image_moving', message: '' } }; }
     }
-  } catch (e) {
-    return { ok: false, code: e.code ?? 'capture_failed', message: t('task.zoomFailed', { error: e.message }) };
+    let failed;
+    for (const way of ways) {
+      try { return await way(); } catch (e) { failed = e; }
+    }
+    return { error: { ok: false, code: failed.code ?? 'capture_failed', message: t('task.zoomFailed', { error: failed.message }) } };
   } finally {
     await overlay.show(target.tabId);
   }
-  lastImage = { tabId: target.tabId, dataUrl: shot.dataUrl };
-  const octets = Math.round((shot.dataUrl.length - shot.dataUrl.indexOf(',') - 1) * 0.75);
-  return {
-    ok: true, kind: 'zoom', via: shot.via, width: shot.width, height: shot.height, octets, prepMs: shot.prepMs,
-    message: t('task.zoomed', { x: crop.x, y: crop.y, w: crop.w, h: crop.h, width: shot.width, height: shot.height, scale: shot.scale }),
-  };
+}
+
+// Does a click at this point of the last image need a check first ("Ultra thrifty")? Not on an
+// element of the reading (its place is known), nor on a wide place the film saw light up, nor
+// while the screen keeps moving (a game: the close-up would come too late; checkShot finds out).
+const LISTED = { w: 500, h: 80 }; // a larger element is an area, not a target
+export function needsCheck(target, { x, y }) {
+  if (!imageSpace?.map || imageSpace.tabId !== target.tabId) return false;
+  const p = pagePoint(imageSpace, x, y, 1);
+  const within = (r, k = 1) => p.x * k >= r.x && p.y * k >= r.y && p.x * k <= r.x + r.w && p.y * k <= r.y + r.h;
+  if (litAreas?.tabId === target.tabId && litAreas.rects.some((r) => within(r))) return false;
+  const lo = getLastObservation();
+  const listed = lo?.tabId === target.tabId && !touched ? lo.obs : null;
+  if (listed?.items.some(({ r }) => r && r[2] <= LISTED.w && r[3] <= LISTED.h && within({ x: r[0], y: r[1], w: r[2], h: r[3] }, listed.viewport.w))) return false;
+  return movingTab !== target.tabId;
+}
+
+// Drawing or playing by hand on this page (drag, path, hold, double-click, tap, local rule): its
+// clicks are no longer checked one by one, the next image shows the whole gesture.
+export const noteFreehand = (r) => { r.freehand = pageKey(r.target.tabId); };
+export const isFreehand = (r) => r.freehand === pageKey(r.target.tabId);
+
+// A shape drawn on an image whose scale varies from place to place would come out stretched. The
+// brain gets an image at one scale both ways, once per page, and draws on that one. null: this
+// image already has one scale.
+const SHAPE_POINTS = 5; // fewer: a line, an arrow
+export async function boardShot(target, points) {
+  if (points.length < SHAPE_POINTS || !imageSpace?.map || imageSpace.map.even) return null;
+  drawnOn = pageKey(target.tabId);
+  const res = await look(target, { compare: 'reset', settle: false, whole: true });
+  return res.ok ? { ...res, aiming: true, message: t('task.drawAgain', { width: res.width, height: res.height }) } : null;
+}
+
+// A zone of the last image as shares of the page image (local rule, offscreen/senses.js).
+export function zoneShares(z) {
+  const r = pageRect(imageSpace, z, 1);
+  const tall = pageHeight(imageSpace);
+  return { x: r.x, y: r.y / tall, w: r.w, h: r.h / tall };
 }
 
 // --- On-demand vision (phase 22) ----------------------------------------------
@@ -489,6 +625,9 @@ async function secretRects(tabId) {
   return { ok: true, data: top };
 }
 
+// The brain's last image is of the tab the task works in.
+export const viewOnTarget = (r) => visionActive(r) && vision.tabId === r.target.tabId;
+
 // Automatic image before the next turn. Returns { text, image? } or null (vision off).
 export async function autoImage(r, items, { first = false } = {}) {
   if (!vision || vision.r !== r || !r.images) return null;
@@ -534,7 +673,7 @@ export async function autoImage(r, items, { first = false } = {}) {
   const tail = r.continuous ? t('task.captureTail') : t('task.visionLeft', { s: left });
   const role = acted ? t('task.afterLine', { line: acted.line }) : t('task.currentState');
   if (res.kind === 'same') dispatch({ type: 'image.add', kind: 'same', w: 0, h: 0, page: `${res.width}×${res.height}`, tokens: 0, prepMs: res.prepMs ?? null, via: res.via });
-  if (res.kind === 'same') return { text: t('task.autoImageSame', { role, tail }) };
+  if (res.kind === 'same') return { text: t('task.autoImageSame', { role, tail }), same: true };
   const where = res.kind === 'zone'
     ? t('task.zoneChanged', { x: res.box.x, y: res.box.y, w: res.box.w, h: res.box.h, width: res.width, height: res.height })
     : t('task.wholePage', { width: res.width, height: res.height });
@@ -543,16 +682,16 @@ export async function autoImage(r, items, { first = false } = {}) {
 }
 
 // Capture mode: the list of visible elements, re-read after each turn (#N numbers
-// up to date for clicks), without the page text.
+// up to date for clicks), without the page text. same: nothing moved since the last list.
 export async function captureList(r) {
   const t0 = performance.now();
   const res = await observe(r.target).catch(() => null);
   lap('liste.lecture', t0);
   dispatch({ type: 'clock.add', clock: 'observer', ms: performance.now() - t0 });
-  if (!res?.ok) return '';
-  if (res.inchange) return t('task.elementsUnchanged');
+  if (!res?.ok) return { text: '' };
+  if (res.inchange) return { text: t('task.elementsUnchanged'), same: true };
   const lo = getLastObservation();
-  return lo?.obs ? `${t('task.elementsReread')}\n${formatCompact(lo.obs)}` : '';
+  return { text: lo?.obs ? `${t('task.elementsReread')}\n${formatCompact(lo.obs)}` : '' };
 }
 
 

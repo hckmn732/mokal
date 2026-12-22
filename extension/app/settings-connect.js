@@ -83,7 +83,15 @@ export function createConnector(root, { send, groups, detect = {}, onSaved, need
     }
     ddList.replaceChildren(...kids);
   }
-  ddBtn.addEventListener('click', (e) => { e.stopPropagation(); dd.classList.toggle('open'); ddRender(); });
+  ddBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!dd.classList.contains('open')) {
+      root.classList.toggle('fits', root.scrollHeight <= root.clientHeight);
+      ddList.style.maxHeight = `${Math.max(120, Math.min(260, innerHeight - ddBtn.getBoundingClientRect().bottom - 12))}px`;
+    }
+    dd.classList.toggle('open');
+    ddRender();
+  });
   document.addEventListener('click', (e) => { if (!dd.contains(e.target)) dd.classList.remove('open'); });
   // The models found by the test: radio rows over the hidden <select>.
   const mlist = el('div', { className: 'mlist', role: 'listbox' });
