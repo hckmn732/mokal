@@ -148,6 +148,10 @@ export function watchScope() {
     await load();
     if (S.allowed.delete(id)) await save();
   });
+  chrome.tabs.onReplaced.addListener(async (added, removed) => {
+    await load();
+    if (S.allowed.delete(removed)) { S.allowed.add(added); await save(); }
+  });
   // A group moved whole to another window is "removed" then shown there with the same id
   // (measured, G19): forgotten only if it is really gone.
   chrome.tabGroups?.onRemoved.addListener(async (g) => {

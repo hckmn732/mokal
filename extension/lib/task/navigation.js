@@ -61,7 +61,7 @@ function numberTab(r, id) {
   for (const [n, x] of r.tabNums) if (x === id) return n;
   const n = r.tabNext++;
   r.tabNums.set(n, id);
-  if (state.task?.conv) dispatch({ type: 'conv.share', tabId: id, conv: state.task.conv });
+  if (state.task?.conv) dispatch({ type: 'conv.set', tabId: id, conv: state.task.conv });
   return n;
 }
 

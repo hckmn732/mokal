@@ -25,7 +25,8 @@ test('M1. La somme des parties vaut le total du fournisseur, à chaque tour', ()
 
 test('M2. Longue discussion : les anciennes demandes ressortent à leur vrai poids', () => {
   const convo = [user('a'.repeat(243000)), brain('ok'), user('p'.repeat(2700), img)];
-  const m = splitInput(weighInput({ system: RULES, convo, first: 2, imageTokens: 200 }), 92570);
+  // 1,368 tokens were measured with instructions of 4,329 characters: that length, not today's.
+  const m = splitInput(weighInput({ system: 'r'.repeat(4329), convo, first: 2, imageTokens: 200 }), 92570);
   near(m.old, 90000, 3);
   near(m.rules, 1368, 5);
   near(m.page, 1000, 5);

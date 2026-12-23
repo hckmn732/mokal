@@ -7,6 +7,7 @@
 
 import { state, dispatch } from './task/core.js';
 import { isActive } from './state.js';
+import { chatBefore } from './chats.js';
 import { getSettings, recipient } from './settings.js';
 import { observe, getLastObservation } from './observe.js';
 import { pinTarget } from './target.js';
@@ -72,7 +73,7 @@ async function thinkAhead(s, tab, request) {
   const mode = state.mode;
   const target = { ...pinTarget(tab), title: tab.title ?? '' };
   const observation = firstObservation(preRead.result, lo, images);
-  const { convo, system, priorRequests } = await buildOpening({ conv, request, mode, target, observation, ultra: s.image === 'ultra' });
+  const { convo, system, priorRequests } = await buildOpening({ conv, request, mode, target, observation, before: chatBefore(state, tab.id), ultra: s.image === 'ultra' });
   const sp = { request, tabId: tab.id, mode, ...readKeyOf(observation), conv, at: Date.now(), convo, system, priorRequests, image: null };
   // Continuous view: the first message carries the page image, taken now.
   if (images) {

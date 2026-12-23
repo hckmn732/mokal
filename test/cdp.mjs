@@ -10,6 +10,18 @@ import { join } from 'node:path';
 export const CHROME = process.env.MOKAL_CHROME
   ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
+// Dec 22 2026: the tests run in the background, always. Chrome's windowless mode is the same browser
+// (extensions, side panel, captures) with nothing on the screen; a window placed off screen still
+// took the keyboard from the person. MOKAL_SHOW=1: real windows, to watch a suite.
+// Without a screen Chrome picks 800 × 600: we give it the screen and the window the suites had.
+// shown: the tools run by hand that need a real window (live, qa-sites-reels).
+const SHOWN = process.env.MOKAL_SHOW === '1';
+const background = (extraArgs, shown) => (shown ? [] : [
+  '--headless=new',
+  '--screen-info={1920x1080 devicePixelRatio=1.25}',
+  ...(extraArgs.some((a) => a.startsWith('--window-size=')) ? [] : ['--window-size=1050,796']),
+]);
+
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Longest wait for one DevTools call (a page evaluation included).
 export const SEND_TIMEOUT_MS = 120000;
@@ -46,7 +58,7 @@ export async function attach(file = ATTACH) {
   return browser;
 }
 
-export async function launch({ profile, extraArgs = [], binary = CHROME, cdp }) {
+export async function launch({ profile, extraArgs = [], binary = CHROME, cdp, shown = SHOWN }) {
   if (ATTACH) return attach(); // suite launched by the shared bench: the profile is not used
   if (!profile) throw new Error('profil dédié obligatoire');
   mkdirSync(profile, { recursive: true });
@@ -63,6 +75,7 @@ export async function launch({ profile, extraArgs = [], binary = CHROME, cdp }) 
     // On Windows, a window covered by others counts as "hidden":
     // Mokal then paused (rightly so) depending on which windows happened to be open.
     '--disable-features=CalculateNativeWinOcclusion',
+    ...background(extraArgs, shown),
     ...extraArgs,
     'about:blank',
   ];

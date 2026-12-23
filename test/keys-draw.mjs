@@ -20,7 +20,9 @@ const check = (name, cond, detail) => { results.push(!!cond); console.log(`${con
 const J = JSON.stringify;
 async function waitFor(fn, ms = 10000) { const end = Date.now() + ms; for (;;) { const v = await fn().catch(() => null); if (v) return v; if (Date.now() > end) return null; await sleep(80); } }
 
-const ctx = await setup({ name: 'keys-draw', probe: dir });
+// --disable-gpu: without a window, the debugger's first photo otherwise takes over a second (4). Only
+// here: the tab stream then gives too few images for film.
+const ctx = await setup({ name: 'keys-draw', probe: dir, extraArgs: ['--disable-gpu'] });
 const { b, server } = ctx;
 try {
   const sw = await b.attach((await b.extensionWorker(ctx.id)).targetId);

@@ -87,7 +87,9 @@ try {
   check('F9. Fenêtre ouverte : les commandes dessous sont marquées « recouvert », pas la fenêtre', find(o, 'button', 'Gras')?.recouvert === true && !find(o, 'button', 'Fermer')?.recouvert, { gras: find(o, 'button', 'Gras'), fermer: find(o, 'button', 'Fermer') });
   await page.evaluate("document.getElementById('voile').hidden = true; true");
 
-  // 5. Scrolling.
+  // 5. Scrolling. From the top: the clicks above may have left the page at its bottom, depending on
+  // the height of the window (Dec 22 2026).
+  await page.evaluate('scrollTo(0, 0); true');
   o = await read();
   const basPanneau = o.items.find((i) => i.name === 'Tout en bas du panneau');
   r = await T(`const p = await t.pin(${J(PART)}); return t.act.scroll(p, 'bottom');`);
@@ -111,11 +113,14 @@ try {
   };
   o = await read();
   const nRouge = find(o, 'slider', 'Rouge').n;
+  // Room below for this check only: pressing the slider brings it to the middle of the screen.
+  await page.evaluate("document.body.style.paddingBottom = '900px'; true");
   let task = await runScript('p11-press', ['observe', `press #${nRouge} "ArrowRight"`, 'scroll down', 'done']);
   const lines = task.steps.filter((s) => s.kind === 'line');
   check('Boucle : press dans une tâche (Background), message clair', task.status === 'terminee' && /J'ai appuyé sur ArrowRight/.test(lines[1]?.result?.message ?? ''), lines.map((l) => [l.line, l.result?.message]));
   // Corrected for the speed plan: the reading now follows on its own.
   check('Boucle : scroll down dans une tâche, « l\'image et la liste suivent » (vue continue)', /défiler.*(La nouvelle lecture suit|L'image et la liste suivent)/.test(lines[2]?.result?.message ?? ''), lines[2]?.result);
+  await page.evaluate("document.body.style.paddingBottom = ''; scrollTo(0, 0); true");
   o = await read();
   const nNom = find(o, 'textbox', 'Nom du formulaire').n;
   // With no panel open, every confirmation is refused (phase 4): the refusal

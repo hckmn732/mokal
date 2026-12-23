@@ -156,8 +156,8 @@ async function toPagePoint(tabId, frameId, x, y) {
 // and none for a session already open (speed, step 3).
 const barShift = (s) => (performance.now() - (s.openedAt ?? 0) < 400 ? new Promise((r) => setTimeout(r, 120)) : null);
 
-// The overlay badges must not intercept a real click aimed beneath them.
-const letThrough = (tabId) => inPage(tabId, () => globalThis.__mokalOverlay?.letThrough(800)).catch(() => {});
+// The overlay badges must not intercept a real click aimed beneath them. ms: how long; 0: right away back.
+const letThrough = (tabId, ms = 800) => inPage(tabId, (d) => globalThis.__mokalOverlay?.letThrough(d), [ms]).catch(() => {});
 
 async function driveClick(pinned, n, frameId) {
   const prep = await inPage(pinned.tabId, (k) => globalThis.__mokal.prepareDrive(k), [n], frameId);
@@ -332,6 +332,9 @@ export async function pointer(pinned, cmd, mode, space, { signal } = {}) {
       const waits = (cmd.steps ?? []).reduce((sum, st) => sum + (st.wait ?? 0), 0);
       const ms = cmd.verb === 'keys' ? 1500 + 60 * cmd.text.length : cmd.verb === 'tap' ? 1500 + 60 * cmd.steps.length + waits : 3000 + (cmd.ms ?? 0);
       await markOurs(pinned.tabId, keyboard ? '__mokalKeysUntil' : '__mokalPointerUntil', ms);
+      // Dec 22 2026: gestures by coordinates too (a stroke started under a badge was lost, and could
+      // have pressed its button). For the whole gesture: it may pass under one.
+      if (!keyboard) await letThrough(pinned.tabId, ms);
       if (cmd.verb === 'clickxy' || cmd.verb === 'aim') {
         const r = await s.click(a);
         if (r.dialog) return { ok: true, dialog: r.dialog, message: t('worker.clickedXyDialog', { x: cmd.x, y: cmd.y }) };
@@ -341,6 +344,7 @@ export async function pointer(pinned, cmd, mode, space, { signal } = {}) {
       else if (cmd.verb === 'path') await s.path(cmd.points.map((p) => at(p.x, p.y)), { signal });
       else if (cmd.verb === 'tap') await s.tap(cmd.steps, { signal });
       else await s.type(cmd.text);
+      if (!keyboard) letThrough(pinned.tabId, 0);
     }
     const how = 'Drive';
     const msg = {

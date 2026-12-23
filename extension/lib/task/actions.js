@@ -15,7 +15,8 @@ import { state, ACTING } from './core.js';
 import { askConfirm } from './confirm.js';
 import { locate } from './locate.js';
 import { remember } from './undo.js';
-import { getImageSpace, showReading, secretKinds, getCloseup, dropCloseup, checkShot, needsCheck, noteFreehand, isFreehand, boardShot } from './vision.js';
+import { getImageSpace, showReading, secretKinds, getCloseup, dropCloseup, checkShot, needsCheck, noteFreehand, isFreehand, boardShot, noteAnnotated } from './vision.js';
+import { pagePoint } from '../view-map.js';
 import { sensitiveOk, seenFirst } from './pause.js';
 import { judged } from './judging.js';
 import { t } from '../i18n.js';
@@ -163,6 +164,29 @@ export async function doShape(r, cmd) {
   const res = await overlay.draw(r.target.tabId, loc.where.frameId, loc.where.n, cmd.verb, cmd.label, {});
   if (!res?.ok) return res;
   return { ok: true, forme: cmd.verb, message: t(SHAPE_DONE[cmd.verb], { label, with: with_ }) };
+}
+
+// Mokal's own annotation, on top of the page (page-annotations.js): nothing is done to the page, so
+// no gate, and Guide allows it. Coordinates: those of the latest image, a close-up included, which is
+// what the brain has under its eyes.
+const MARK_KIND = { zone: 'task.markZone', line: 'task.markLine', arrow: 'task.markArrow', path: 'task.markPath', text: 'task.markText' };
+export async function doMark(r, cmd) {
+  const { tabId } = r.target;
+  if (cmd.kind === 'clear') {
+    const { count, left } = await overlay.clearAnnotations(tabId, cmd.n);
+    if (cmd.n !== null && !count) return { ok: false, code: 'mark_unknown', message: t('task.markUnknown', { n: cmd.n, left: left.join(', ') || t('task.markNone') }) };
+    return { ok: true, message: cmd.n === null ? t('task.markCleared', { n: count }) : t('task.markClearedOne', { n: cmd.n }) };
+  }
+  if (!r.images) return { ok: false, code: 'images_disabled', message: t('task.noImagesMark') };
+  const near = getCloseup();
+  const space = near?.tabId === tabId ? near : getImageSpace();
+  if (space?.tabId !== tabId) return { ok: false, code: 'image_required', message: t('task.imageRequired') };
+  const out = cmd.points.find((p) => p.x > space.w || p.y > space.h);
+  if (out) return { ok: false, code: 'mark_outside', message: t('task.markOutside', { x: out.x, y: out.y, w: space.w, h: space.h }) };
+  const res = await overlay.annotate(tabId, { kind: cmd.kind, points: cmd.points.map((p) => pagePoint(space, p.x, p.y, 1)), text: cmd.text });
+  if (!res.ok) return res;
+  noteAnnotated(tabId);
+  return { ok: true, annotation: res.n, message: t('task.marked', { n: res.n, kind: t(MARK_KIND[cmd.kind]), text: cmd.text ? t('task.markWith', { text: cmd.text }) : '' }) };
 }
 
 // --- Phase 15: fill, quote, extract -------------------------------------------

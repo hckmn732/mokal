@@ -9,7 +9,7 @@
 //   only through dispatch(), setRun() and setPill().
 
 import { reduce, onBoot, initialState, isActive, MODES } from '../state.js';
-import { maskDeepForDisk } from '../redact.js';
+import { historyForDisk, historyFromDisk } from '../chats.js';
 import * as overlay from '../overlay.js';
 import { pruneThreads } from './thread.js';
 import { pruneAttachments } from '../attach.js';
@@ -23,6 +23,10 @@ export const ACTING = new Set(['drive']);
 
 export let state = initialState();
 let ready = null;
+// The discussions load() dropped with their tab: Chrome may wake the worker precisely to say that a
+// tab has changed number. Only those: a discussion you left since then must not come back.
+let gone = { convs: {}, from: {} };
+export const convBefore = (tabId) => ({ conv: gone.convs[tabId] ?? null, from: gone.from[tabId] ?? null });
 let writing = Promise.resolve();
 // Wait for pending writes to finish (history clearing).
 export const written = () => writing;
@@ -50,7 +54,7 @@ async function load() {
     chrome.storage.session.get('mokal'),
     chrome.storage.local.get('history'),
   ]);
-  state = { ...initialState(), ...(mokal ?? {}), history: history ?? [] };
+  state = { ...initialState(), ...(mokal ?? {}), history: historyFromDisk(history) };
   // Lot 3: the single discussion of an older state goes to the tab of the last task, if it
   // still exists (otherwise it stays in the history, where "Continuer" resumes it).
   const tabs = new Set((await chrome.tabs.query({}).catch(() => [])).map((x) => String(x.id)));
@@ -60,7 +64,9 @@ async function load() {
   }
   delete state.conv;
   // Discussions of tabs closed meanwhile leave (P12: ids change when Chrome restarts).
-  state = { ...state, convs: Object.fromEntries(Object.entries(state.convs ?? {}).filter(([k]) => tabs.has(k))) };
+  const pick = (map, open) => Object.fromEntries(Object.entries(map ?? {}).filter(([k]) => tabs.has(k) === open));
+  gone = { convs: pick(state.convs, false), from: pick(state.from, false) };
+  state = { ...state, convs: pick(state.convs, true), from: pick(state.from, true) };
   // After Chrome closes, the session is empty: the mode comes back from the settings (review A6).
   if (!mokal?.mode) state = { ...state, mode: (await getSettings()).mode };
   // An unknown mode is never restored: back to the default mode.
@@ -93,7 +99,7 @@ function persist() {
   savedHistory = history;
   writing = writing.then(() => Promise.all([
     chrome.storage.session.set(snapshot),
-    writeHistory ? chrome.storage.local.set({ history: maskDeepForDisk(history) }) : null, // Q31: masked on disk only
+    writeHistory ? chrome.storage.local.set({ history: historyForDisk(history) }) : null, // Q31: masked on disk only
   ])).then(() => { writeWarned = false; }, (e) => {
     if (writeWarned) return;
     writeWarned = true;

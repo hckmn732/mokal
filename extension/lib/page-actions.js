@@ -270,7 +270,8 @@
     observer = new MutationObserver((list) => { for (const m of list) if (!ours(m)) mutations++; });
     observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   }
-  const snapshotKey = () => ({ href: location.href, scrollX, scrollY, w: innerWidth, h: innerHeight });
+  // annotations: those of Mokal that you erased, or that no longer match (page-annotations.js).
+  const snapshotKey = () => ({ href: location.href, scrollX, scrollY, w: innerWidth, h: innerHeight, annotations: globalThis.__mokalAnnotations?.version() ?? 0 });
   function changed() {
     if (!last || mutations > 0) return true;
     const k = snapshotKey();
@@ -549,6 +550,7 @@
       text,
       textTruncated: truncated || undefined,
       surface,
+      annotations: globalThis.__mokalAnnotations?.read(),
       frames: frames(frameList, vw, vh),
       ms: performance.now() - t0,
     };

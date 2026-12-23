@@ -121,16 +121,22 @@ body[data-pane="history"] .conversation, body[data-pane="history"] .chat-bottom 
 .routine-run { font-weight: 500; }
 .recents-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .recents-head span { font-size: 11.5px; color: var(--faint); margin-right: 4px; }
-.recent { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; background: var(--card); border: 1px solid var(--line); }
+.recent { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 0; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
 .recent:first-of-type { border-radius: var(--r) var(--r) 0 0; }
 .recent:last-of-type { border-radius: 0 0 var(--r) var(--r); }
 .recent:only-of-type { border-radius: var(--r); }
 .recent + .recent { border-top: 0; }
-.recent .r-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.recent .r-text { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding: 8px 8px 8px 16px; text-align: left; }
+.recent button.r-text { border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.recent button.r-text:hover { background: var(--hover); }
+.recent button.r-text:focus-visible { outline-offset: -2px; }
 .recent .r-req { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.recent .r-meta { font-size: 11.5px; color: var(--faint); }
-.recent button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; padding: 0; }
-.recent button:hover { background: var(--hover); color: var(--accent); }
+.recent .r-meta { grid-column: 1; font-size: 11.5px; color: var(--faint); }
+.recent .r-icon { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: grid; color: var(--muted); }
+.recent button:hover .r-icon { color: var(--accent); }
+.recent .icon-only { width: 30px; height: 30px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; padding: 0; }
+.recent .icon-only:hover { background: var(--hover); color: var(--accent); }
+.from-chat { margin: 14px 4px 0; font-size: 12.5px; color: var(--muted); }
 
 /* ---------- A request and its card ---------- */
 .daysep { text-align: center; font-size: 11.5px; color: var(--faint); margin: 16px 0 0; }
@@ -330,7 +336,17 @@ body[data-status="en_cours"] #run, body[data-status="en_pause"] #run { display: 
 .voice-line .linklike { font-size: 12px; text-decoration: none; }
 .attach-msg { order: 6; flex-basis: 100%; margin: 2px 6px 2px 0; font-size: 12px; color: var(--faint); overflow-wrap: anywhere; }
 .attach-msg.warn { color: var(--warn); }
-.composer-tokens { margin: 5px 0 0; text-align: center; font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.composer-tokens { display: block; width: 100%; padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; margin: 5px 0 0; text-align: center; font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.composer-tokens:disabled { cursor: default; opacity: 1; }
+.composer-tokens:hover:not(:disabled) { color: var(--accent); }
+.composer-tokens[hidden] { display: none; }
+.tokens-detail { margin: 6px 0 0; padding: 10px 14px; border-radius: var(--r); background: var(--surface-2); color: var(--muted); font-size: 12px; max-height: 38vh; overflow-y: auto; }
+.tokens-detail p { margin: 0 0 6px; }
+.tokens-detail .tk-head { color: var(--text); font-weight: 500; }
+.tokens-detail ol { list-style: none; margin: 0; padding: 0; }
+.tokens-detail li { display: flex; gap: 10px; justify-content: space-between; padding: 2px 0; }
+.tokens-detail .tk-req { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tokens-detail .tk-n { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* ---------- History ---------- */
 .history-view { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 3px 16px; display: flex; flex-direction: column; gap: 10px; }
@@ -347,13 +363,15 @@ body[data-status="en_cours"] #run, body[data-status="en_pause"] #run { display: 
 .chips .chip[aria-pressed="true"] { background: var(--accent-soft) !important; border-color: transparent !important; color: var(--on-soft) !important; }
 .history-list { display: flex; flex-direction: column; gap: 8px; }
 .day { font-size: 12px; color: var(--muted); font-weight: 500; margin: 8px 8px 0; }
-.h-item { border-radius: var(--r); background: var(--card); border: 1px solid var(--line); }
-.h-item > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; padding: 10px 14px; border-radius: var(--r); }
-.h-item > summary:hover { background: var(--hover); }
-.h-item > summary::-webkit-details-marker { display: none; }
+.h-item, .h-chat { border-radius: var(--r); background: var(--card); border: 1px solid var(--line); }
+.h-item > summary, .h-chat > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; padding: 10px 14px; border-radius: var(--r); }
+.h-item > summary:hover, .h-chat > summary:hover { background: var(--hover); }
+.h-item > summary::-webkit-details-marker, .h-chat > summary::-webkit-details-marker { display: none; }
 .h-req { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .h-sub { grid-column: 1; font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.h-item .badge { grid-row: span 2; align-self: center; }
+.h-item .badge, .h-count { grid-row: span 2; align-self: center; }
+.h-count { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.h-chat .h-item { background: var(--surface); }
 .h-body { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
 .h-stats { display: flex; flex-wrap: wrap; gap: 6px; }
 .h-stats span { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--muted); }

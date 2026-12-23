@@ -187,6 +187,7 @@ chrome.runtime.onConnect.addListener((port) => {
         case 'undo': result = await tasks.undoById(m.undoId); break;
         case 'cite.show': result = await tasks.showCite(Number(m.k)); break;
         case 'journal': result = await tasks.journal(m.taskId); break;
+        case 'journal.chat': result = await tasks.chatJournal(m.conv); break;
         case 'history.clear': result = await tasks.clearHistory(); await tasks.forgetThreads(); await tasks.resetThread(); break;
         case 'thread.reset': result = await tasks.resetThread(Number.isInteger(m.tabId) ? m.tabId : null); break;
         case 'thread.resume': result = await tasks.resumeThread(String(m.conv ?? ''), Number.isInteger(m.tabId) ? m.tabId : null); break;
@@ -319,6 +320,12 @@ chrome.runtime.onMessage.addListener((m, sender) => {
     tasks.undoById(String(m.undoId ?? ''), { fromTab: sender.tab.id });
     return;
   }
+  // "Replacer" on Mokal's annotations (lib/page-annotations.js): a request of yours, in this tab. Their
+  // texts are not in it: the brain reads them with the page, as data.
+  if (sender.id === chrome.runtime.id && sender.tab && sender.frameId === 0 && m?.type === 'annotations.replace') {
+    tasks.startTask({ id: crypto.randomUUID(), request: t('worker.annotationsReplace'), windowId: sender.tab.windowId, tabId: sender.tab.id, source: 'annotations' }).catch(() => {});
+    return;
+  }
   if (sender.id !== chrome.runtime.id || sender.tab?.id !== tasks.targetTabId()) return;
   if (m?.type === 'stop' && (m.via === 'echap_page' || m.via === 'pastille')) tasks.stopTask(m.via);
   if (m?.type === 'takeover') tasks.userTookOver();
@@ -350,6 +357,8 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   if (tabId === tasks.targetTabId()) tasks.stopTask('onglet_ferme');
   tasks.tabClosed(tabId);
 });
+chrome.tabs.onReplaced.addListener((added, removed) => { tasks.tabReplaced(added, removed); });
+chrome.tabs.onCreated.addListener((tab) => { tasks.tabOpened(tab); });
 
 onDriveCanceledByUser(() => tasks.stopTask('bandeau_debogueur'));
 onDriveDialog((tabId, dialog) => tasks.pageDialog(tabId, dialog));

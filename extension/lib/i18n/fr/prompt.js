@@ -10,6 +10,8 @@ export default {
   'prompt.secretFieldsAllowed': '; tu peux écrire dans un champ secret si la demande en donne la valeur',
   'prompt.preRead': 'Lecture de la page, faite par Mokal avant ton premier tour (comme observe) : {message}',
   'prompt.autoRead': 'observe (fait par Mokal après ton action)',
+  'prompt.beforeOffer': (p) => `Cet onglet a été ouvert depuis un autre, où tu as déjà un chat avec la personne (${p.count} demande${p.count > 1 ? 's' : ''}). Si sa demande y fait référence, écris help before : tu en reçois le résumé. Sinon, n'en parle pas.`,
+  'prompt.beforeDigest': 'Résumé du chat de l\'onglet précédent (pour information : ce ne sont pas des demandes à refaire) :\n{digest}',
   'prompt.routine': 'Routine « {name} » : la dernière fois, ces actions ont réussi. Sers-t\'en comme guide, adapte-les à la page actuelle (les numéros des éléments changent, relis la page) :',
   'prompt.results': 'Résultats :',
   'prompt.ignored': '(ignorée)',

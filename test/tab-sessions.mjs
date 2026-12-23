@@ -128,13 +128,14 @@ try {
   const c10 = (await state()).convs ?? {};
   check('10. « Nouvelle discussion » dans A : sa discussion part, l\'accueil revient', !!s10 && !c10[A0.id], { s10, c10 });
 
-  // 11.
+  // 11. (Dec 22 2026: "Recent" shows one line per chat, named by its first request; the history
+  // opens on that chat.)
   const resumeBtn = (req) => `[...document.querySelectorAll('button.resume')].find((x) => (x.getAttribute('aria-label') || '').includes(${J(req)}))`;
   const blank = await tab(b, 'about:blank');
   await sleep(1200);
-  const hasBtn11 = await waitFor(() => P(`return !!${resumeBtn('demande A trois')};`), 4000);
-  await P(`${resumeBtn('demande A trois')}?.click(); return true;`);
-  const s11 = await waitFor(() => P("return document.body.dataset.pane === 'history' && { open: [...document.querySelectorAll('.h-item[open] .h-req')].map((n) => n.textContent), error: $('error').textContent };"), 3000);
+  const hasBtn11 = await waitFor(() => P(`return !!${resumeBtn('demande A un')};`), 4000);
+  await P(`${resumeBtn('demande A un')}?.click(); return true;`);
+  const s11 = await waitFor(() => P("return document.body.dataset.pane === 'history' && { open: [...document.querySelectorAll('.h-chat[open] .h-req')].map((n) => n.textContent), error: $('error').textContent };"), 3000);
   check('11. Onglet sans page web : « Continuer » ouvre l\'historique sur la demande et dit quoi faire',
     !!hasBtn11 && !!s11 && s11.open.includes('demande A trois') && /Ouvre une page web dans cet onglet/.test(s11.error) && !/Je ne vois pas de page/.test(s11.error), { hasBtn11, s11 });
   await P("$('history-close').click(); return true;");
@@ -145,8 +146,8 @@ try {
   await tab(b, server.url('/pages/nav-b.html'));
   await sleep(1200);
   const D0 = await T("return t.tabByUrl('nav-b.html');");
-  await waitFor(() => P(`return !!${resumeBtn('demande A trois')};`), 4000);
-  await P(`${resumeBtn('demande A trois')}?.click(); return true;`);
+  await waitFor(() => P(`return !!${resumeBtn('demande A un')};`), 4000);
+  await P(`${resumeBtn('demande A un')}?.click(); return true;`);
   const s12 = await waitFor(async () => { const s = await shown(); return /réponse A trois/.test(s.text) && s; }, 4000);
   const conv12 = (await state()).convs?.[D0.id];
   const r12 = await ask('demande D un', ['say "réponse D un"\ndone\n']);

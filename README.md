@@ -106,6 +106,7 @@ Starting values: `extension/lib/features.js`.
 - **Two modes.** **Drive** (the default) makes real clicks and key presses through Chrome's debugger. **Guide** shows each step on the page in a card and you do it yourself. See [Modes](#modes).
 - **Works in its own tab group.** By default Mokal reads and acts only in the tabs of its "Mokal" tab group. See [Where Mokal works](#where-mokal-works).
 - **Sees the page.** Page text and numbered elements, images from a live stream of the tab, and a short "film" of what changed on screen.
+- **Annotates on top of the page.** Ask for a zone, a line, an arrow, a freehand stroke or a text: Mokal draws them on its own layer, in dashed blue with its logo, so they never mix with a site's own drawings. **Erase all** removes Mokal's and nothing else. They follow the scroll, and fade with a **Reposition** button when a chart moves underneath.
 - **Talks and listens.** Spoken replies, dictation (the text appears in the box while you speak), and short voice commands (back, scroll down, new tab…) that run without the model.
 - **Live.** A continuous voice conversation that can hand real tasks to Mokal, through OpenAI Realtime, Gemini Live or Fish Audio.
 - **Guardrails you can see.** Nine switches, all on in a new installation, plus an optional security judge. See [Safety](#safety).
@@ -119,7 +120,8 @@ Starting values: `extension/lib/features.js`.
 
 - **The panel.** Type or dictate a request. You see each step live and can stop at any time.
 - **Panel closed.** A small pill sits on the pages Mokal may use. Click it, or press **Alt+T**, to open a floating input bar. Answers and alerts appear as bubbles. Closing the panel also stops Live and anything being read aloud.
-- **One discussion per tab.** Follow-up requests keep their context; a new tab starts empty. Long discussions are summarized rather than cut.
+- **One discussion per tab.** Follow-up requests keep their context. A tab opened from another one starts its own discussion, and the brain can ask for a summary of the first. Long discussions are summarized rather than cut.
+- **Chats, not a pile of requests.** "Recent" and the history show one line per discussion, with its requests inside. All its logs can be copied at once, and a click on the token count shows where the tokens went.
 - **A task keeps running in its own tab** while you look elsewhere. When it needs you (a CAPTCHA, an action to confirm), you get a notification. One task at a time.
 
 | Shortcut | Does |
@@ -230,7 +232,7 @@ npm run pack    # builds dist/mokal-<version>.zip after checks; uploads nothing
 
 `npm test` takes a few seconds on any OS; the CI runs it on Linux, macOS and Windows, then builds the package.
 
-The bench (`node test/run-all.mjs`, or `node test/<suite>.mjs` for one suite) drives a real Chrome in a dedicated profile, with local test pages, a fake model server (`test/server.mjs`) and a fake microphone. It never uses a real key or account. It is developed on Windows; `MOKAL_CHROME` points it at another Chrome binary.
+The bench (`node test/run-all.mjs`, or `node test/<suite>.mjs` for one suite) drives a real Chrome in a dedicated profile, with local test pages, a fake model server (`test/server.mjs`) and a fake microphone. It never uses a real key or account. It runs in the background, without any window; set `MOKAL_SHOW=1` to watch it. It is developed on Windows; `MOKAL_CHROME` points it at another Chrome binary.
 
 <details>
 <summary><b>Project layout</b></summary>

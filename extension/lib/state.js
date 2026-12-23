@@ -34,8 +34,9 @@ export const CLOCK_LABELS = {
 };
 const zeroClocks = () => Object.fromEntries(CLOCKS.map((c) => [c, 0]));
 
-// convs: one discussion per tab (lot 3), { [tabId]: conv }.
-export const initialState = () => ({ mode: 'drive', task: null, history: [], convs: {} });
+// convs: the discussion of each tab (lot 3), { [tabId]: conv }; several tabs may follow the same one.
+// from: the discussion of the tab this one was opened from (its summary is there if needed).
+export const initialState = () => ({ mode: 'drive', task: null, history: [], convs: {}, from: {} });
 export const isActive = (task) => !!task && (task.status === 'en_cours' || task.status === 'en_pause');
 
 const lastLineIndex = (steps) => {
@@ -97,21 +98,11 @@ export function reduce(s, e) {
     }
     case 'history.clear':
       return s.history.length ? { ...s, history: [] } : s;
-    // One discussion per tab (lot 3): requests in the same tab follow one another (same
-    // conversation with the brain). conv null: the tab starts afresh (new discussion,
-    // tab closed). A discussion lives in one tab only (resumed elsewhere: it moves).
     // Lot 6: a note proposed by the brain, until you answer (lib/task/memo.js).
     case 'memo.propose':
       return { ...s, memo: e.memo };
     case 'memo.clear':
       return s.memo && (!e.id || s.memo.id === e.id) ? { ...s, memo: null } : s;
-    // Lot 5: a tab opened by the task shares the discussion of the tab where it started.
-    case 'conv.share': {
-      if (e.tabId == null || !e.conv) return s;
-      const key = String(e.tabId);
-      if (s.convs?.[key] === e.conv) return s;
-      return { ...s, convs: { ...(s.convs ?? {}), [key]: e.conv } };
-    }
     // The task carries on in another tab (link opened in a new tab, tab open, tab switch).
     case 'task.retarget': {
       if (!s.task?.target || e.tabId == null) return s;
@@ -119,17 +110,33 @@ export function reduce(s, e) {
     }
     // Lot 5B: attachments changed (added, removed, erased): the panel and the bar re-read them.
     case 'attach.rev': return { ...s, attachRev: (s.attachRev ?? 0) + 1 };
+    // One discussion per tab (lot 3): requests in the same tab follow one another (same
+    // conversation with the brain). conv null: the tab starts afresh (new discussion, tab
+    // closed). The other tabs that follow a discussion keep it, whether the task opened them or
+    // you resumed it there (Dec 22 2026: a request in one took the chat away from the other).
     case 'conv.set': {
       if (e.tabId == null) return s;
       const key = String(e.tabId);
-      const convs = { ...(s.convs ?? {}) };
-      if (e.conv) {
-        for (const k of Object.keys(convs)) if (convs[k] === e.conv && k !== key) delete convs[k];
-        convs[key] = e.conv;
-      } else {
-        delete convs[key];
-      }
-      return JSON.stringify(convs) === JSON.stringify(s.convs ?? {}) ? s : { ...s, convs };
+      if ((s.convs?.[key] ?? null) === (e.conv ?? null) && (e.conv || !s.from?.[key])) return s;
+      const { [key]: _conv, ...convs } = s.convs ?? {};
+      if (e.conv) return { ...s, convs: { ...convs, [key]: e.conv } };
+      const { [key]: _from, ...from } = s.from ?? {};
+      return { ...s, convs, from };
+    }
+    // A tab opened from another one: which discussion it comes from.
+    case 'conv.from': {
+      if (e.tabId == null || !e.conv || s.convs?.[e.tabId]) return s;
+      return { ...s, from: { ...(s.from ?? {}), [e.tabId]: e.conv } };
+    }
+    // Chrome gave a tab another number (put to sleep to save memory): its discussion follows.
+    // conv, from: given when the state has already forgotten the old number (core.js).
+    case 'conv.move': {
+      const move = (map, kept) => {
+        const { [e.tabId]: had, ...rest } = map ?? {};
+        const v = had ?? kept;
+        return v ? { ...rest, [e.to]: v } : rest;
+      };
+      return { ...s, convs: move(s.convs, e.conv), from: move(s.from, e.from) };
     }
     case 'task.start': {
       if (isActive(task)) return s; // only one task at a time

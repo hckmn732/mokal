@@ -40,7 +40,8 @@
   let timer = null;
   window.move = (on) => { clearInterval(timer); timer = null; draw(); if (on) { let k = 0; timer = setInterval(() => draw(20 * Math.sin(k++ / 4)), 40); } return true; };
   // One red square lights up in the drawing area for 500 ms, then goes off.
-  window.flash = (x, y) => { g.fillStyle = '#ff0000'; g.fillRect(x - 12, y - 12, 24, 24); setTimeout(() => draw(), 500); return true; };
+  // 48 px: film keeps what covers two of its squares (about 20 px each), whatever the width of the page.
+  window.flash = (x, y) => { g.fillStyle = '#ff0000'; g.fillRect(x - 24, y - 24, 48, 48); setTimeout(() => draw(), 500); return true; };
   // A dark block crosses the band under the table from right to left.
   window.block = () => { const el = document.createElement('div'); el.style.cssText = 'position:absolute;top:300px;width:30px;height:40px;background:#111;left:380px'; document.body.append(el); let x = 380; const id = setInterval(() => { x -= 6; el.style.left = `${x}px`; if (x < 0) { clearInterval(id); el.remove(); } }, 16); return performance.now(); };
 </script>

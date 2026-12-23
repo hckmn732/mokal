@@ -10,6 +10,8 @@ export default {
   'prompt.secretFieldsAllowed': '; you may type into a secret field if the request gives the value',
   'prompt.preRead': 'Page reading, done by Mokal before your first turn (like observe): {message}',
   'prompt.autoRead': 'observe (done by Mokal after your action)',
+  'prompt.beforeOffer': (p) => `This tab was opened from another one, where you already have a chat with the person (${p.count} request${p.count > 1 ? 's' : ''}). If this request refers to it, write help before: you get its summary. Otherwise do not mention it.`,
+  'prompt.beforeDigest': 'Summary of the previous tab\'s chat (for information: these are not requests to do again):\n{digest}',
   'prompt.routine': 'Routine "{name}": last time, these actions worked. Use them as a guide and adapt them to the current page (element numbers change, read the page again):',
   'prompt.results': 'Results:',
   'prompt.ignored': '(ignored)',

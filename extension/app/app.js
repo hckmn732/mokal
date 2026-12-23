@@ -8,6 +8,8 @@
 import { statusLine, STATUS_LABELS, modeLabel, usageLine, tokenGauge } from '../lib/state.js';
 import { holdButton } from './hold.js';
 import { estimateCost } from '../lib/prices.js';
+import { groupChats, chatBefore, sumUsage, sentTokens } from '../lib/chats.js';
+import { mixLine } from '../lib/journal.js';
 import { tk } from '../lib/util.js';
 import { ANTICIPATE_DEFAULTS } from '../lib/anticipate.js';
 import { renderMarkdown } from '../lib/markdown.js';
@@ -357,7 +359,7 @@ const csvOf = (t) => [t.headers, ...t.rows].map((r) => r.map((c) => `"${String(c
 
 // Human-readable step ("Task" card): "Read the page",
 // "Type "…"", "Click #6 (button "Send")"…
-const VERB_TEXT = { observe: 'panel.verbObserve', scroll: 'panel.verbScroll', wait: 'panel.verbWait', back: 'panel.verbBack', forward: 'panel.verbForward', done: 'panel.verbDone', undo: 'panel.verbUndo', say: 'panel.verbSay', cite: 'panel.verbCite', extract: 'panel.verbExtract', help: 'panel.verbHelp' };
+const VERB_TEXT = { observe: 'panel.verbObserve', scroll: 'panel.verbScroll', wait: 'panel.verbWait', back: 'panel.verbBack', forward: 'panel.verbForward', done: 'panel.verbDone', undo: 'panel.verbUndo', say: 'panel.verbSay', cite: 'panel.verbCite', extract: 'panel.verbExtract', help: 'panel.verbHelp', mark: 'panel.verbMark' };
 // "click #1 (link "Offer")" → "click the link "Offer"": never a
 // number or technical role on screen.
 const ROLE_FR = { link: 'panel.roleLink', button: 'panel.roleButton', textbox: 'panel.roleTextbox', searchbox: 'panel.roleSearchbox', checkbox: 'panel.roleCheckbox', radio: 'panel.roleOption', combobox: 'panel.roleList', listbox: 'panel.roleList', menuitem: 'panel.roleMenuitem', tab: 'panel.roleTab', option: 'panel.roleOption', switch: 'panel.roleSwitch', slider: 'panel.roleSlider' };
@@ -484,7 +486,9 @@ function moreMenu(task, said, active) {
     menu.append(btn('mi speak-text', t('panel.listen'), { text: said }));
     menu.append(btn('mi replay', t('panel.replay'), { historyId: task.id }));
   }
-  menu.append(btn('mi copy-journal', t('panel.copyJournal'), { taskId: task.id }), btn('mi download-journal', t('panel.downloadJournal'), { taskId: task.id }));
+  menu.append(btn('mi copy-journal', t('panel.copyJournal'), { taskId: task.id }));
+  if (task.conv) menu.append(btn('mi copy-chat-journal', t('panel.copyChatJournal'), { conv: task.conv }));
+  menu.append(btn('mi download-journal', t('panel.downloadJournal'), { taskId: task.id }));
   if (!active && task.status === 'terminee') menu.append(btn('mi save-routine', t('panel.saveRoutine'), { taskId: task.id, request: task.request ?? '' }));
   d.append(sum, menu);
   d.addEventListener('toggle', () => { if (d.open) placeMenu(menu); });
@@ -729,34 +733,47 @@ function welcomeView(hist) {
     card.append(row);
     welcome.append(card);
   }
+  // Opened from a tab that has a chat: its summary is kept, and can be continued here.
+  const before = chatBefore(state, selectedTabId);
+  if (before) {
+    const card = mk('p', 'from-chat', `${t('panel.fromChat', { request: before.title })} `);
+    card.append(btn('resume linklike', t('panel.fromChatContinue'), { conv: before.conv, historyId: before.last.id }));
+    welcome.append(card);
+  }
   if (hist.length) {
     const card = mk('section', 'recents');
     const head = mk('div', 'recents-head');
     head.append(mk('h3', '', t('panel.recent')), mk('span', '', t('panel.keptInChrome')));
     card.append(head);
-    for (const h of hist.slice(0, 3)) {
-      const row = mk('div', 'recent');
-      const tx = mk('div', 'r-text');
-      tx.append(mk('span', 'r-req', h.request ?? ''));
-      tx.append(mk('span', 'r-meta', [modeLabel(h.mode), when(h.startedAt), (STATUS_LABELS[h.status] ?? h.status ?? '').toLowerCase()].filter(Boolean).join(' · ')));
-      const b = btn('replay icon-only', '', { historyId: h.id });
-      b.title = t('panel.replay');
-      b.setAttribute('aria-label', t('panel.replayReq', { request: h.request ?? '' }));
-      b.innerHTML = REPLAY_ICON;
-      row.append(tx);
-      if (h.conv) {
-        const c = btn('resume icon-only', '', { conv: h.conv, historyId: h.id });
-        c.title = t('panel.continueChat');
-        c.setAttribute('aria-label', t('panel.continueChatReq', { request: h.request ?? '' }));
-        c.innerHTML = RESUME_ICON;
-        row.append(c);
-      }
-      row.append(b);
-      card.append(row);
-    }
+    for (const chat of groupChats(hist).slice(0, 3)) card.append(recentRow(chat));
     welcome.append(card);
   }
   return welcome;
+}
+
+// One line per chat (Dec 22 2026: each request looked like a session of its own): its first
+// request, how many there are, and the last one's time and state. A click opens the whole chat.
+function recentRow(chat) {
+  const { last } = chat;
+  const row = mk('div', 'recent');
+  const tx = chat.conv ? btn('resume r-text', '', { conv: chat.conv, historyId: last.id }) : mk('div', 'r-text');
+  tx.append(mk('span', 'r-req', chat.title));
+  tx.append(mk('span', 'r-meta', [t('panel.requests', { n: chat.items.length }), when(last.startedAt), (STATUS_LABELS[last.status] ?? last.status ?? '').toLowerCase()].filter(Boolean).join(' · ')));
+  row.append(tx);
+  if (chat.conv) {
+    tx.title = t('panel.continueChat');
+    tx.setAttribute('aria-label', t('panel.openChatReq', { request: chat.title }));
+    const icon = mk('span', 'r-icon');
+    icon.innerHTML = RESUME_ICON;
+    tx.append(icon);
+  } else {
+    const b = btn('replay icon-only', '', { historyId: last.id });
+    b.title = t('panel.replay');
+    b.setAttribute('aria-label', t('panel.replayReq', { request: chat.title }));
+    b.innerHTML = REPLAY_ICON;
+    row.append(b);
+  }
+  return row;
 }
 
 function when(at) {
@@ -793,47 +810,68 @@ function renderHistory() {
   const frag = document.createDocumentFragment();
   if (!items.length) frag.append(mk('p', 'h-empty', all.length ? t('panel.noMatch') : t('panel.noRequestYet')));
   let day = null;
-  for (const h of items) {
-    const d = dayLabel(h.startedAt ?? 0);
+  for (const chat of groupChats(items)) {
+    const d = dayLabel(chat.last.startedAt ?? 0);
     if (d !== day) { day = d; frag.append(mk('h3', 'eyebrow day', d)); }
-    const it = document.createElement('details');
-    it.className = 'h-item';
-    it.dataset.id = h.id;
-    keepOpen(it, `hist:${h.id}`);
-    const sum = document.createElement('summary');
-    sum.append(mk('span', 'h-req', h.request ?? ''));
-    const st = h.status ?? '?';
-    // Same badge as the task card (audit Dec 20 2026: "Stopped" was orange here, red there).
-    sum.append(BADGES[st] ? badgeOf({ status: st }) : mk('span', 'badge warn', STATUS_LABELS[st] ?? st));
-    sum.append(mk('span', 'h-sub', [when(h.startedAt), modeLabel(h.mode), sitesOf(h).join(', ')].filter(Boolean).join(' · ')));
-    it.append(sum);
-    const body = mk('div', 'h-body');
-    for (const say of h.says ?? []) body.append(mk('p', '', say));
-    if (h.outcome?.message) body.append(mk('p', 'hint', h.outcome.message));
-    const stats = mk('div', 'h-stats');
-    const n = (h.steps ?? []).length;
-    stats.append(mk('span', '', t('panel.steps', { n })));
-    if (h.durationMs) stats.append(mk('span', '', fmtDuration(h.durationMs)));
-    if (h.usage?.tours) stats.append(mk('span', '', t('panel.turns', { n: h.usage.tours })));
-    if (h.brain?.model) stats.append(mk('span', '', h.brain.model));
-    body.append(stats);
-    // The steps, as in the discussion (Dec 19 2026).
-    const hSteps = (h.steps ?? []).filter((x) => (x.kind ?? 'line') === 'line' || x.kind === 'turn' || x.kind === 'mode');
-    if (hSteps.length) {
-      const wrap = mk('div', 'activity h-steps');
-      const ol = document.createElement('ol');
-      for (const x of hSteps) ol.append(stepElement(x));
-      wrap.append(ol);
-      body.append(wrap);
-    }
-    const row = mk('div', 'row');
-    if (h.conv) row.append(btn('resume primary', t('panel.continue'), { conv: h.conv, historyId: h.id }));
-    row.append(btn(h.conv ? 'replay' : 'replay primary', t('panel.replay'), { historyId: h.id }), btn('copy-text', t('panel.copySummary'), { text: [...(h.says ?? []), h.outcome?.message ?? ''].filter(Boolean).join('\n') }), btn('copy-journal', t('panel.journal'), { taskId: h.id }));
-    body.append(row);
-    it.append(body);
-    frag.append(it);
+    frag.append(chat.items.length > 1 ? historyChat(chat, !!q) : historyItem(chat.items[0], false));
   }
   list.replaceChildren(frag);
+}
+// A chat of the history: one line, its requests inside, in their order. A search opens it.
+function historyChat(chat, open) {
+  const it = document.createElement('details');
+  it.className = 'h-chat';
+  keepOpen(it, `chat:${chat.key}`);
+  if (open) it.open = true;
+  const sum = document.createElement('summary');
+  sum.append(mk('span', 'h-req', chat.title), mk('span', 'h-count', t('panel.requests', { n: chat.items.length })));
+  sum.append(mk('span', 'h-sub', [when(chat.last.startedAt), [...new Set(chat.items.flatMap(sitesOf))].join(', ')].filter(Boolean).join(' · ')));
+  const body = mk('div', 'h-body');
+  for (const h of chat.items) body.append(historyItem(h, true));
+  const row = mk('div', 'row');
+  row.append(btn('resume primary', t('panel.continue'), { conv: chat.conv, historyId: chat.last.id }), btn('copy-chat-journal', t('panel.copyChatJournal'), { conv: chat.conv }));
+  body.append(row);
+  it.append(sum, body);
+  return it;
+}
+// One request of the history. inChat: "Continue" is on its chat.
+function historyItem(h, inChat) {
+  const it = document.createElement('details');
+  it.className = 'h-item';
+  it.dataset.id = h.id;
+  keepOpen(it, `hist:${h.id}`);
+  const sum = document.createElement('summary');
+  sum.append(mk('span', 'h-req', h.request ?? ''));
+  const st = h.status ?? '?';
+  // Same badge as the task card (audit Dec 20 2026: "Stopped" was orange here, red there).
+  sum.append(BADGES[st] ? badgeOf({ status: st }) : mk('span', 'badge warn', STATUS_LABELS[st] ?? st));
+  sum.append(mk('span', 'h-sub', [when(h.startedAt), modeLabel(h.mode), sitesOf(h).join(', ')].filter(Boolean).join(' · ')));
+  it.append(sum);
+  const body = mk('div', 'h-body');
+  for (const say of h.says ?? []) body.append(mk('p', '', say));
+  if (h.outcome?.message) body.append(mk('p', 'hint', h.outcome.message));
+  const stats = mk('div', 'h-stats');
+  const n = (h.steps ?? []).length;
+  stats.append(mk('span', '', t('panel.steps', { n })));
+  if (h.durationMs) stats.append(mk('span', '', fmtDuration(h.durationMs)));
+  if (h.usage?.tours) stats.append(mk('span', '', t('panel.turns', { n: h.usage.tours })));
+  if (h.brain?.model) stats.append(mk('span', '', h.brain.model));
+  body.append(stats);
+  // The steps, as in the discussion (Dec 19 2026).
+  const hSteps = (h.steps ?? []).filter((x) => (x.kind ?? 'line') === 'line' || x.kind === 'turn' || x.kind === 'mode');
+  if (hSteps.length) {
+    const wrap = mk('div', 'activity h-steps');
+    const ol = document.createElement('ol');
+    for (const x of hSteps) ol.append(stepElement(x));
+    wrap.append(ol);
+    body.append(wrap);
+  }
+  const row = mk('div', 'row');
+  if (h.conv && !inChat) row.append(btn('resume primary', t('panel.continue'), { conv: h.conv, historyId: h.id }));
+  row.append(btn(h.conv ? 'replay' : 'replay primary', t('panel.replay'), { historyId: h.id }), btn('copy-text', t('panel.copySummary'), { text: [...(h.says ?? []), h.outcome?.message ?? ''].filter(Boolean).join('\n') }), btn('copy-journal', t('panel.journal'), { taskId: h.id }));
+  body.append(row);
+  it.append(body);
+  return it;
 }
 function showPane(pane) {
   document.body.dataset.pane = pane;
@@ -908,19 +946,44 @@ $('history-clear-all').addEventListener('click', async () => {
 // Tokens of a whole discussion (its tasks added up), as one line under the input (mockup):
 // "Discussion tokens: ↑ 13k sent · ↓ 290 received · ≈ $0.029".
 function convTokens(tasks, active) {
-  const u = { entree: 0, cacheLu: 0, cacheEcrit: 0, sortie: 0, enCours: 0 };
-  let usd = 0;
-  let priced = false;
   const s = view?.settings;
-  for (const x of tasks) {
-    for (const k of Object.keys(u)) u[k] += x?.usage?.[k] ?? 0;
-    const c = estimateCost(x?.usage, x?.brain?.model ?? s?.[s?.provider]?.model);
-    if (c != null) { usd += c; priced = true; }
-  }
-  const g = tokenGauge(u, active);
+  const costs = tasks.map((x) => estimateCost(x?.usage, x?.brain?.model ?? s?.[s?.provider]?.model)).filter((c) => c != null);
+  const g = tokenGauge(sumUsage(tasks), active);
   const line = t('panel.convTokens', { in: fmtTok(g.entree), out: `${g.estime ? '≈ ' : ''}${fmtTok(g.sortie)}` });
-  return priced && (g.entree || g.sortie) ? `${line} · ${t('panel.costEstimate', { usd: usd.toLocaleString(loc(), { maximumFractionDigits: 3 }) })}` : line;
+  return costs.length && (g.entree || g.sortie) ? `${line} · ${t('panel.costEstimate', { usd: costs.reduce((a, b) => a + b, 0).toLocaleString(loc(), { maximumFractionDigits: 3 }) })}` : line;
 }
+// A click on that line says where they went (Dec 22 2026: "928k sent" could not be understood):
+// sent again every turn, read from cache, the estimated split, the heaviest requests.
+let shownTasks = [];
+function renderTokensDetail() {
+  const box = $('tokens-detail');
+  const u = sumUsage(shownTasks);
+  const sent = sentTokens(u);
+  const open = $('composer-tokens').getAttribute('aria-expanded') === 'true' && sent > 0;
+  $('composer-tokens').disabled = !sent;
+  box.hidden = !open;
+  if (!open) return;
+  const out = [mk('p', '', t('panel.tokensSent', { n: shownTasks.length, tours: u.tours, each: fmtTok(sent / Math.max(1, u.tours)) }))];
+  if (u.cacheLu) out.push(mk('p', '', t('panel.tokensCached', { n: fmtTok(u.cacheLu), pct: Math.round((u.cacheLu / sent) * 100) })));
+  const mix = mixLine(u.known);
+  if (mix) out.push(mk('p', '', t(u.known.requests < shownTasks.length ? 'worker.journalMixSome' : 'worker.journalMix', { mix, known: u.known.requests, count: shownTasks.length })));
+  const heavy = shownTasks.filter((x) => sentTokens(x.usage)).sort((a, b) => sentTokens(b.usage) - sentTokens(a.usage)).slice(0, 5);
+  if (heavy.length > 1) {
+    const ol = mk('ol');
+    for (const x of heavy) {
+      const li = mk('li');
+      li.append(mk('span', 'tk-req', x.request ?? ''), mk('span', 'tk-n', `↑ ${fmtTok(sentTokens(x.usage))} · ${t('panel.turns', { n: x.usage.tours })}`));
+      ol.append(li);
+    }
+    out.push(mk('p', 'tk-head', t('panel.tokensHeaviest')), ol);
+  }
+  box.replaceChildren(...out);
+}
+$('composer-tokens').addEventListener('click', () => {
+  const b = $('composer-tokens');
+  b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true'));
+  renderTokensDetail();
+});
 
 // Following the end of the conversation (Dec 20 2026: new lines were written out of sight).
 // On by default and for every new task; off only when the person scrolls up themselves, on
@@ -994,8 +1057,10 @@ function renderConversation() {
   markShown(frag);
   conv.replaceChildren(frag);
   // Under the input: the tokens of this discussion, abbreviated (lot 5A), always shown (mockup).
-  $('composer-tokens').textContent = convTokens(welcomeShown ? [] : [...hist, current].filter(Boolean), isActive(current));
+  shownTasks = welcomeShown ? [] : [...hist, current].filter(Boolean);
+  $('composer-tokens').textContent = convTokens(shownTasks, isActive(current));
   $('composer-tokens').hidden = false;
+  renderTokensDetail();
   if (welcomeShown ? stick : follow) { toEnd.hidden = true; scrollToEnd(); }
   else {
     ownScroll = true;
@@ -1586,6 +1651,7 @@ async function onListClick(e) {
     // there, but its history still shows, with what to do (audit Dec 20 2026).
     if (selectedTabId == null) {
       if (btn.dataset.historyId) openSteps.add(`hist:${btn.dataset.historyId}`);
+      openSteps.add(`chat:${btn.dataset.conv}`);
       showPane('history');
       return showError({ ok: false, message: t('panel.resumeNeedsPage') });
     }
@@ -1619,10 +1685,11 @@ async function onListClick(e) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  } else if (btn.classList.contains('copy-journal')) {
-    const r = await send({ cmd: 'journal', taskId: btn.dataset.taskId });
+  } else if (btn.classList.contains('copy-journal') || btn.classList.contains('copy-chat-journal')) {
+    const whole = btn.classList.contains('copy-chat-journal');
+    const r = await send(whole ? { cmd: 'journal.chat', conv: btn.dataset.conv } : { cmd: 'journal', taskId: btn.dataset.taskId });
     if (!r.ok) return showError(r);
-    try { await navigator.clipboard.writeText(r.text); showInfo(t('panel.journalCopied')); }
+    try { await navigator.clipboard.writeText(r.text); showInfo(t(whole ? 'panel.chatJournalCopied' : 'panel.journalCopied')); }
     catch (err) { showError({ ok: false, message: t('panel.journalCopyFailed', { error: err.message }) }); }
   }
 }

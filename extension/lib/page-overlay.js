@@ -434,6 +434,7 @@
     }).catch(() => {});
   }
 
+  const annotated = () => (globalThis.__mokalAnnotations?.count() ?? 0) > 0;
   function ensure() {
     if (host?.isConnected) return;
     loadFonts();
@@ -461,7 +462,7 @@
       globalThis.__mokalOverlayHost = host;
       // A page that removes the host sees it come back (within reasonable limits).
       new MutationObserver(() => {
-        if (!host.isConnected && (shapes.length || pills.childElementCount || fx.childElementCount || acts.childElementCount) && reattach++ < 20) mount();
+        if (!host.isConnected && (shapes.length || annotated() || pills.childElementCount || fx.childElementCount || acts.childElementCount) && reattach++ < 20) mount();
       }).observe(document.documentElement, { childList: true });
     }
     mount();
@@ -630,7 +631,9 @@
   let barHidden = false;
   // Image capture: the overlay disappears for the duration of the shot (two frames
   // displayed without it), then comes back.
-  async function hide({ bar: withBar = false } = {}) {
+  // annotations: this image must show Mokal's annotations (page-annotations.js), and nothing else of
+  // the overlay: the brain checks what it has just drawn.
+  async function hide({ bar: withBar = false, annotations = false } = {}) {
     // film: the floating bar (pill, bubbles) goes too, or its animation would read as
     // changes of the page. Plain pictures keep it (hiding it there delays the stream's
     // first image on a page that does not move).
@@ -641,8 +644,9 @@
     const barShown = !!bar?.isConnected && getComputedStyle(bar).display !== 'none';
     if (barShown) { bar.style.setProperty('visibility', 'hidden', 'important'); barHidden = true; }
     if (!host?.isConnected && !barShown) return { had: false };
-    const had = barShown || (!!host?.isConnected && (shapes.length > 0 || pills.childElementCount > 0 || fx.childElementCount > 0 || acts.childElementCount > 0));
+    const had = barShown || (!!host?.isConnected && (shapes.length > 0 || annotated() || pills.childElementCount > 0 || fx.childElementCount > 0 || acts.childElementCount > 0));
     hidden = true;
+    globalThis.__mokalAnnotations?.keep(annotations);
     host?.style.setProperty('visibility', 'hidden', 'important');
     if (!had) return { had };
     // Hidden tab (lot 2): no frame will come, the page is not painted on screen; the
@@ -655,6 +659,7 @@
   }
   function show() {
     hidden = false;
+    globalThis.__mokalAnnotations?.keep(false);
     host?.style.setProperty('visibility', 'visible', 'important');
     if (barHidden) { globalThis.__mokalBarHost?.style.removeProperty('visibility'); barHidden = false; }
     globalThis.__mokalBar?.still?.(false);
@@ -1571,6 +1576,8 @@
       },
     } }),
     clear,
+    // Mokal's annotations live in the same host (page-annotations.js).
+    layer: () => { ensure(); return { root, el, C, rgba, logo: LOGO_MARK, send }; },
     geometry,
     hide,
     show,
@@ -1580,10 +1587,10 @@
     // Drive: a real click aimed under a pill goes through it (pills inert for a moment).
     letThrough: (ms = 800) => {
       if (!pills) return false;
-      pills.style.pointerEvents = 'none';
-      for (const p of pills.children) p.style.pointerEvents = 'none';
+      const set = (v) => { for (const p of [pills, ...pills.children, ...root.querySelectorAll('.board')]) p.style.pointerEvents = v; };
       clearTimeout(globalThis.__mokalThrough);
-      globalThis.__mokalThrough = setTimeout(() => { pills.style.pointerEvents = ''; for (const p of pills.children) p.style.pointerEvents = ''; }, ms);
+      set(ms ? 'none' : '');
+      if (ms) globalThis.__mokalThrough = setTimeout(() => set(''), ms);
       return true;
     },
     // Tests: what the pills show, and where their buttons are.

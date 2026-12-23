@@ -30,7 +30,7 @@ if (process.argv.includes('--neuf')) rmSync(profile, { recursive: true, force: t
 // previous run. We clear its script cache; the settings and the remembered
 // key (Local Extension Settings, IndexedDB) remain.
 rmSync(join(profile, 'Default', 'Service Worker'), { recursive: true, force: true });
-const b = await launch({ profile, extraArgs: ['--lang=fr-FR', '--window-size=1500,950'] });
+const b = await launch({ profile, shown: true, extraArgs: ['--lang=fr-FR', '--window-size=1500,950'] });
 const { id } = await b.send('Extensions.loadUnpacked', { path: join(ROOT, 'extension') });
 log(`navigateur prêt, extension chargée (${id})`);
 

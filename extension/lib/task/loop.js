@@ -7,7 +7,7 @@ import { providerLabel } from '../settings.js';
 import * as act from '../act.js';
 import { trimOldImages, imagesMax } from '../images-trim.js';
 import { weighInput, splitInput } from '../input-mix.js';
-import { parseLine, ACTION_VERBS, SHAPE_VERBS, NAV_VERBS, WRITE_VERBS, XY_VERBS, ToolSyntax, LineJoiner, STOPS_REST, leavesPageAlone, bareVerbHint } from '../lines.js';
+import { parseLine, ACTION_VERBS, SHAPE_VERBS, NAV_VERBS, WRITE_VERBS, XY_VERBS, ToolSyntax, LineJoiner, STOPS_REST, FAILS_REST, leavesPageAlone, bareVerbHint } from '../lines.js';
 import { state, run, dispatch, finishRun } from './core.js';
 import { armPage } from './page.js';
 import { doNavigate, doTab, tabsLine } from './navigation.js';
@@ -17,7 +17,7 @@ import { doStep } from './guide.js';
 import { undoLast } from './undo.js';
 import { doSense } from './senses.js';
 import { sensitiveOk, targetOk, holdOn, waitWhilePaused } from './pause.js';
-import { doMedia, doPointer, doHover, doShape, doFill, doCite, doExtract, doAction } from './actions.js';
+import { doMedia, doPointer, doHover, doShape, doMark, doFill, doCite, doExtract, doAction } from './actions.js';
 import { fakeModel } from '../models/fake.js';
 import { fullPriceTokens, estimateCost, priceOf } from '../prices.js';
 import { attachmentParts, withAttachments, policyFor } from '../attach.js';
@@ -27,8 +27,9 @@ import { settlePage } from '../settle.js';
 import { startStream } from '../capture.js';
 import { modelTurn } from '../models/providers.js';
 import { LineSplitter } from '../models/sse.js';
-import { resultsMessage } from '../prompt.js';
-import { partsFor, giveParts } from '../prompt-parts.js';
+import { resultsMessage, neutralize } from '../prompt.js';
+import { partsFor, giveParts, BEFORE } from '../prompt-parts.js';
+import { chatBefore, chatDigest } from '../chats.js';
 import { doubtfulValue } from '../reading-check.js';
 import { brainName } from '../brand.js';
 import { buildOpening, firstObservation, readKeyOf } from './opening.js';
@@ -177,6 +178,9 @@ async function runStep(r, cmd) {
       };
       break;
     }
+    case 'mark':
+      result = await doMark(r, cmd);
+      break;
     case 'clear':
       await overlay.clear(r.target.tabId);
       result = { ok: true, message: t('task.cleared') };
@@ -226,7 +230,9 @@ async function runStep(r, cmd) {
       result = await doRemember(r, cmd);
       break;
     case 'help':
-      result = { ok: true, message: t('task.helpGiven') };
+      result = cmd.topic !== BEFORE ? { ok: true, message: t('task.helpGiven') }
+        : chatBefore(state, r.startTabId) ? { ok: true, message: t('task.beforeGiven') }
+          : { ok: false, code: 'no_chat_before', message: t('task.beforeNone') };
       break;
     case 'files':
       result = await doFiles(r, cmd);
@@ -427,7 +433,7 @@ async function openConversation(r) {
   const { used: spec, dropped } = takeSpec({ request: state.task.request, tabId: r.target.tabId, mode: state.task.mode, ...readKeyOf(observation), conv: r.convNew ? null : r.conv });
   if (spec) dispatch({ type: 'task.anticipated', think: 'used' });
   else if (dropped) dispatch({ type: 'task.anticipated', think: 'dropped', droppedTokens: dropped.tokens });
-  const built = spec ?? await buildOpening({ conv: r.conv, request: state.task.request, mode: state.task.mode, target: state.task.target, observation, routine: state.task.routine, ultra: r.settings?.image === 'ultra' });
+  const built = spec ?? await buildOpening({ conv: r.conv, request: state.task.request, mode: state.task.mode, target: state.task.target, observation, before: chatBefore(state, r.startTabId), routine: state.task.routine, ultra: r.settings?.image === 'ultra' });
   const convo = built.convo;
   r.priorRequests = built.priorRequests; // lot 8: the judge reads your words, word for word
   r.startOrigin ??= r.target?.origin;
@@ -716,6 +722,7 @@ function lineRunner(r, turn) {
     if (result?.code === 'drive_foreign_frame') { finishRun(r, 'echec', result.code, result.message); return; }
     if (result?.code === 'line_invalid') turn.invalid = true;
     if (XY_VERBS.has(cmd.verb) && result?.ok && !result.aiming) r.unseenDraw = true;
+    if (result?.annotation) { r.unseenDraw = true; turn.annotated = true; }
     if ((cmd.verb === 'look' || cmd.verb === 'zoom') && result?.ok) r.unseenDraw = false;
     // Review D2: no image possible (images off, sensitive page refused, capture failed):
     // done is no longer held, or a drawing task would run to the turn limit.
@@ -727,7 +734,8 @@ function lineRunner(r, turn) {
     if (again) item.message += ` ${t('task.repeatNoEffect', { count: again })}`;
     if ((cmd.verb === 'observe' || (cmd.verb === 'hover' && result?.lu)) && result?.ok && !result.inchange) item.payload = getLastObservation()?.payload;
     if (cmd.verb === 'extract' && result?.ok && r.extractPayload) item.payload = r.extractPayload;
-    if (cmd.verb === 'help' && result?.ok) item.part = cmd.topic; // not a payload: that would pass for a page reading
+    // Not a payload: that would pass for a page reading.
+    if (cmd.verb === 'help' && result?.ok) item[cmd.topic === BEFORE ? 'before' : 'part'] = cmd.topic;
     if (cmd.verb === 'files' && result?.ok && result.list) item.payload = result.list; // lot 10
     if (cmd.name && result?.lecture) item.payload = result.lecture; // name not found: the page as it is now
     if ((cmd.verb === 'look' || cmd.verb === 'zoom' || result?.aiming || (cmd.verb === 'film' && result?.strip)) && result?.ok) {
@@ -742,8 +750,8 @@ function lineRunner(r, turn) {
     // effect (a click in a field, for example); the model is told.
     // A misunderstood action line (badly written "type #4 "…") counts as a failure:
     // what followed assumed it had happened. A free-text line does not.
-    const actionLike = cmd.verb === 'invalide' && STOPS_REST.has(String(line).trim().split(/\s+/)[0].toLowerCase());
-    if ((STOPS_REST.has(cmd.verb) || actionLike) && result && result.ok === false && !SOFT_FAIL.has(result.code)) {
+    const actionLike = cmd.verb === 'invalide' && FAILS_REST.has(String(line).trim().split(/\s+/)[0].toLowerCase());
+    if ((FAILS_REST.has(cmd.verb) || actionLike) && result && result.ok === false && !SOFT_FAIL.has(result.code)) {
       turn.failedAt = line;
       item.message += ` ${t('task.restNotRun')}`;
     }
@@ -769,6 +777,12 @@ function repeatedNoEffect(r, cmd, result) {
   const n = (seen.get(key) ?? 0) + 1;
   seen.set(key, n);
   return n >= REPEAT_WARN_AT ? n : 0;
+}
+
+// The summary of the chat this tab was opened from, asked for with "help before".
+function beforeText(r) {
+  const chat = chatBefore(state, r.startTabId);
+  return chat ? t('prompt.beforeDigest', { digest: neutralize(chatDigest(chat)) }) : t('task.beforeNone');
 }
 
 // The next message to the brain: the turn's results, the automatic image (view
@@ -809,8 +823,11 @@ async function nextMessage(r, turn, lastMode) {
   const tabs = await tabsLine(r);
   if (run !== r || signal.aborted) return null;
   const text = resultsMessage({ items, mode: state.task.mode, modeChanged: state.task.mode !== lastMode, noDone: !turn.waitResult && !turn.failedAt })
+    + (items.some((it) => it.before) ? `\n\n${beforeText(r)}` : '')
     + (tabs ? `\n${tabs}` : '') + (auto ? `\n${auto.text}` : '') + (list.text ? `\n${list.text}` : '') + (heard ? `\n${heard}` : '');
-  const parts = [{ text }];
+  // The image with what was just drawn on top of the page: said, or it would pass for the page's.
+  const drawn = turn.annotated && (auto?.image || items.some((it) => it.image)) ? `\n${t('task.annotationsOnImage')}` : '';
+  const parts = [{ text: text + drawn }];
   for (const it of items) if (it.image) parts.push(it.image);
   if (auto?.image) parts.push(auto.image);
   // Screen unchanged after the gesture: the brain is told so, it has seen the result. Without this,

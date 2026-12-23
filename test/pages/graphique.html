@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Graphique (essai)</title>
+<style>body{margin:0;font:14px system-ui}#haut{height:40px;background:#eee}#c{display:block;background:#131722;cursor:crosshair}
+#aide{position:fixed;left:10px;bottom:10px;width:120px;height:44px}#boite{height:160px;overflow:auto;border:1px solid #999;margin:20px}
+#boite p{margin:0;height:40px}#suite{padding:0 20px}</style></head>
+<body>
+<!-- Test page (annotations): a chart drawn on a canvas, without readable elements. The wheel and a
+     drag move it, as on a trading site; window.shift(px) moves it by itself. Its own help button
+     sits in the bottom left corner. Below: a block that scrolls, then a long text. -->
+<div id="haut">Cours (essai)</div>
+<canvas id="c"></canvas>
+<div id="boite"><p id="dedans">Ligne une</p><p>Ligne deux</p><p>Ligne trois</p><p>Ligne quatre</p><p>Ligne cinq</p><p>Ligne six</p><p>Ligne sept</p><p>Ligne huit</p></div>
+<div id="suite"><p id="cible">Le paragraphe à montrer.</p></div>
+<button id="aide" type="button">Aide du site</button>
+<script>
+const c = document.getElementById('c'), g = c.getContext('2d');
+c.width = innerWidth; c.height = 380;
+window.offset = 0; window.log = [];
+function draw() {
+  g.clearRect(0, 0, c.width, c.height);
+  let price = 190;
+  for (let i = 0; i < 400; i++) {
+    const step = Math.sin(i * 1.7) * 14 + Math.sin(i * 0.31) * 9;
+    const x = i * 12 - 1200 + window.offset;
+    g.fillStyle = step > 0 ? '#F23645' : '#089981';
+    g.fillRect(x, Math.min(price, price + step), 8, Math.max(2, Math.abs(step)));
+    g.fillRect(x + 3, Math.min(price, price + step) - 8, 2, Math.abs(step) + 16);
+    price = Math.max(60, Math.min(320, price + step));
+  }
+}
+window.shift = (px) => { window.offset += px; draw(); return window.offset; };
+c.addEventListener('wheel', (e) => { e.preventDefault(); window.shift(e.deltaY); }, { passive: false });
+let from = null;
+c.addEventListener('pointerdown', (e) => { from = e.clientX; window.log.push('down'); });
+addEventListener('pointermove', (e) => { if (from !== null && e.buttons) { window.shift(e.clientX - from); from = e.clientX; } });
+addEventListener('pointerup', () => { from = null; });
+addEventListener('keydown', (e) => window.log.push(`key ${e.key}`));
+for (let i = 0; i < 60; i++) { const p = document.createElement('p'); p.textContent = `Paragraphe ${i + 1} du long texte.`; document.getElementById('suite').append(p); }
+draw();
+</script></body></html>

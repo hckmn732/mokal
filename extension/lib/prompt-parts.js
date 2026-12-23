@@ -42,6 +42,9 @@ upload #N "path"   put that file into file field #N`,
 };
 
 export const TOPICS = Object.keys(PARTS);
+// help before: not a part, the summary of the chat this tab was opened from (chats.js). The first
+// message says when there is one (opening.js).
+export const BEFORE = 'before';
 export const partText = (k) => PARTS[k];
 
 // The parts a page calls for. obs: the last reading (observation.js), or null.

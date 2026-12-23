@@ -30,6 +30,8 @@ const RULES = [
   ['top', /^((va |aller )?(tout )?en haut( de la page)?|haut de (la )?page|top of (the )?page|go to (the )?top)$/],
   ['bottom', /^((va |aller )?(tout )?en bas( de la page)?|bas de (la )?page|bottom of (the )?page|go to (the )?bottom)$/],
   ['newtab', /^((ouvre )?un nouvel onglet|nouvel onglet|(open )?a new tab|new tab)$/],
+  // Only Mokal's own, and only when named so: "erase everything" may be about the page's drawings.
+  ['annotations', /^(efface|enleve|retire|supprime|clear|erase|remove) (toutes )?((les|tes|the|your|all|all the|all your) )?annotations( de mokal)?$/],
 ];
 const FIND = /^(?:cherche|trouve|recherche|find|search for|look for)\s+(.{1,60}?)\s+(?:dans|sur|on|in)\s+(?:la|cette|the|this)\s+page$/;
 
@@ -59,6 +61,10 @@ export async function run(cmd, { windowId, stopTask }) {
   if (!tab || !/^https?:/.test(tab.url ?? '')) return { ok: false, toModel: true };
   if (!(await inScope(tab))) return { ok: false, code: 'out_of_scope', message: outOfScopeMessage() };
   try {
+    if (cmd.kind === 'annotations') {
+      const { count } = await overlay.clearAnnotations(tab.id);
+      return count ? done(t('worker.instantAnnotations', { n: count })) : { ok: false, toModel: true };
+    }
     if (cmd.kind === 'back') { await chrome.tabs.goBack(tab.id); return done(t(SAID.back)); }
     if (cmd.kind === 'forward') { await chrome.tabs.goForward(tab.id); return done(t(SAID.forward)); }
     if (cmd.kind === 'reload') {

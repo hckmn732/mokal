@@ -17,7 +17,7 @@ import { stopLive } from './live.js';
 import { stopStream } from './capture.js';
 import { getSettings, setSettings, recipient, providerLabel, driveDeclined } from './settings.js';
 import { preflight } from './models/providers.js';
-import { buildJournal } from './journal.js';
+import { buildJournal, buildChatJournal } from './journal.js';
 import { sensesStop } from './senses.js';
 import { knownSecrets } from './keys.js';
 import * as attach from './attach.js';
@@ -26,7 +26,7 @@ import { t } from './i18n.js';
 // The task's pieces (lib/task/).
 import { saveThread as saveThreadData, clearCurrentThread, keptThread, setCurrentThread, forgetAllThreads } from './task/thread.js';
 import { cancelConfirmFor } from './task/confirm.js';
-import { state, run, setRun, dispatch, setPill, init, written, bindFinish } from './task/core.js';
+import { state, run, setRun, dispatch, setPill, init, written, bindFinish, convBefore } from './task/core.js';
 import { armPage, setPageActive } from './task/page.js';
 import { configureVision, visionOff } from './task/vision.js';
 import { stopGuideFor } from './task/guide.js';
@@ -193,7 +193,7 @@ async function startLocked({ id, request, windowId, source = 'panneau', mode = n
   // Lot 3: the discussion of the target tab (created on its first request).
   const convNew = !state.convs?.[target.tabId]; // anticipation D: prepared without a discussion
   const conv = state.convs?.[target.tabId] ?? crypto.randomUUID();
-  dispatch({ type: 'conv.set', tabId: target.tabId, conv });
+  if (convNew) dispatch({ type: 'conv.set', tabId: target.tabId, conv });
   setPill(target.tabId, tab.windowId ?? null);
   overlay.forget(target.tabId);
   dispatch({ type: 'task.start', id, request: text, brain, source, conv, mode: runMode ?? undefined, routine: routine ?? undefined, target: { ...target, title: tab.title ?? '' } });
@@ -301,11 +301,28 @@ export async function attachCommand(m, tabId) {
 
 // A tab closed: its discussion leaves it (its requests stay in the history).
 export function tabClosed(tabId) {
-  if (state.convs?.[tabId]) dispatch({ type: 'conv.set', tabId, conv: null });
+  dispatch({ type: 'conv.set', tabId, conv: null });
+}
+
+// Chrome gave a tab another number (memory saver): its discussion follows it.
+export async function tabReplaced(to, tabId) {
+  await init();
+  const kept = convBefore(tabId);
+  dispatch({ type: 'conv.move', tabId, to, conv: kept.conv, from: kept.from });
+}
+
+// A tab opened from another one keeps a link to its discussion (Dec 22 2026): the brain can ask
+// for the summary. From a tab that has none yet, the link goes on to the one before.
+export async function tabOpened(tab) {
+  if (tab.id == null || tab.openerTabId == null) return;
+  await init();
+  const conv = state.convs?.[tab.openerTabId] ?? state.from?.[tab.openerTabId];
+  if (conv) dispatch({ type: 'conv.from', tabId: tab.id, conv });
 }
 
 // "Continuer" from the history: the discussion becomes the current one again.
-// It goes to the tab shown (P17: open in another tab, it moves; that tab starts afresh).
+// It goes to the tab shown; a tab that already follows it keeps it (Dec 22 2026: it used to
+// lose it, and coming back to that tab showed an empty panel).
 export async function resumeThread(conv, tabId) {
   await init();
   if (tabId == null) return { ok: false, code: 'no_page', message: t('task.noPage') };
@@ -313,10 +330,11 @@ export async function resumeThread(conv, tabId) {
   // Already this tab's discussion: nothing to resume (the disk copy has no images, and is sometimes truncated).
   if (state.convs?.[tabId] === conv) return { ok: true, message: t('task.threadAlreadyCurrent') };
   const kept = await keptThread(conv);
-  if (!kept) return { ok: false, code: 'thread_not_found', message: t('task.threadNotFound') };
-  await setCurrentThread({ ...kept, conv });
+  const inUse = Object.values(state.convs ?? {}).includes(conv); // the copy in memory is the fuller one
+  if (!kept && !inUse) return { ok: false, code: 'thread_not_found', message: t('task.threadNotFound') };
+  if (!inUse) await setCurrentThread({ ...kept, conv });
   dispatch({ type: 'conv.set', tabId, conv });
-  const n = kept.starts?.length ?? 0;
+  const n = kept?.starts?.length ?? state.history.filter((h) => h.conv === conv).length;
   return { ok: true, message: t('task.threadResumed', { count: n }) };
 }
 
@@ -423,6 +441,18 @@ export async function journal(id) {
   const task = id && state.task?.id !== id ? state.history.find((h) => h.id === id) : state.task;
   if (!task) return { ok: false, code: 'log_not_found', message: t('task.nothingToCopy') };
   return { ok: true, text: buildJournal(task, knownSecrets()) };
+}
+
+// The logs of a whole chat, one after the other, in the order of its requests.
+export async function chatJournal(conv) {
+  await init();
+  const tasks = state.history.filter((h) => conv && h.conv === conv).reverse();
+  // The last task still has its full messages: its own version is the better one.
+  const last = conv && state.task?.conv === conv ? state.task : null;
+  const at = last ? tasks.findIndex((x) => x.id === last.id) : -1;
+  if (last) tasks.splice(at < 0 ? tasks.length : at, at < 0 ? 0 : 1, last);
+  if (!tasks.length) return { ok: false, code: 'log_not_found', message: t('task.nothingToCopy') };
+  return { ok: true, text: buildChatJournal(tasks, knownSecrets()) };
 }
 
 // "Rejouer": same request, in the current mode, on the displayed page (the

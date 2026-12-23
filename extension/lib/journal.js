@@ -5,6 +5,7 @@
 import { STATUS_LABELS, modeLabel, CLOCKS, CLOCK_LABELS, usageLine, tokens } from './state.js';
 import { estimateCost, PRICES_DATE } from './prices.js';
 import { redactJournal } from './redact.js';
+import { sumUsage } from './chats.js';
 import { t } from './i18n.js';
 
 const ms = (x) => (x == null ? '—' : `${Math.round(x)} ms`);
@@ -19,7 +20,7 @@ export function clocksLine(clocks) {
 // Where the input went, heaviest first: "anciennes demandes 180 000 (96 %) · consignes 4 400 (2 %)".
 // What the turns do not explain (questions asked while listening) is named apart.
 const MIX_LABELS = { old: 'worker.mixOld', rules: 'worker.mixRules', page: 'worker.mixPage', work: 'worker.mixWork', images: 'worker.mixImages', files: 'worker.mixFiles', other: 'worker.mixOther' };
-function mixLine(u) {
+export function mixLine(u) {
   const total = (u?.entree ?? 0) + (u?.cacheLu ?? 0) + (u?.cacheEcrit ?? 0);
   if (!u?.mix || !total) return '';
   const other = total - Object.values(u.mix).reduce((a, b) => a + b, 0);
@@ -29,6 +30,19 @@ function mixLine(u) {
       const pct = Math.round((n / total) * 100);
       return t('worker.mixPart', { what: t(MIX_LABELS[k]), n: tokens(n), pct: pct < 1 ? '< 1' : pct });
     }).join(' · ');
+}
+
+// A whole chat: its totals, then the log of each request (Dec 22 2026).
+export function buildChatJournal(tasks, secrets = []) {
+  const out = [t('worker.chatJournalTitle', { count: tasks.length })];
+  const u = sumUsage(tasks);
+  if (u.tours) out.push(t('worker.journalModel', { usage: usageLine(u) }));
+  const mix = mixLine(u.known);
+  if (mix) out.push(t(u.known.requests < tasks.length ? 'worker.journalMixSome' : 'worker.journalMix', { mix, known: u.known.requests, count: tasks.length }));
+  const costs = tasks.map((x) => estimateCost(x.usage, x.brain?.model)).filter((c) => c != null);
+  if (costs.length) out.push(t('worker.journalCost', { usd: costs.reduce((a, b) => a + b, 0).toFixed(3), date: PRICES_DATE }));
+  tasks.forEach((x, i) => out.push('', `──── ${i + 1}/${tasks.length} ────`, buildJournal(x, secrets)));
+  return out.join('\n');
 }
 
 export function buildJournal(task, secrets = []) {

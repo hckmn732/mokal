@@ -11,12 +11,12 @@ import { startServer } from './server.mjs';
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const RESULTS = join(ROOT, 'test', 'results');
 
-export async function setup({ name, probe, extraArgs = [] }) {
+export async function setup({ name, probe, extraArgs = [], shown }) {
   if (ATTACH) return setupShared({ probe, extraArgs });
   const profile = join(ROOT, '.profile', name);
   rmSync(profile, { recursive: true, force: true });
   const server = await startServer(); // port: MOKAL_PORT, otherwise 8790 (see server.mjs)
-  const b = await launch({ profile, extraArgs });
+  const b = await launch({ profile, extraArgs, shown });
   const version = (await b.send('Browser.getVersion')).product;
   const { id } = await b.send('Extensions.loadUnpacked', { path: probe });
   if (id !== extIdForPath(probe)) console.warn(`identifiant calculé ${extIdForPath(probe)} ≠ identifiant réel ${id}`);

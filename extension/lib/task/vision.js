@@ -28,6 +28,7 @@ export function configureVision(settings) {
   touched = false;
   litAreas = null;
   drawnOn = null;
+  annotatedTab = null;
   streamRefused = null;
   imageMode = IMAGE_MODES[settings.image] ?? IMAGE_MODES.standard;
   // Coordinate grid on the images the brain receives (never shown to you). None on the small ones:
@@ -65,6 +66,12 @@ export const imagePart = (img) => {
 
 // Kinds of secret fields in the last reading (password, card, code).
 export const secretKinds = (lo) => (lo?.obs.items ?? []).map((i) => i.secretKind).filter(Boolean);
+
+// Mokal drew an annotation on this tab in this task: its images show them, so that the brain checks
+// their place. Otherwise an image is the page alone.
+let annotatedTab = null;
+export const noteAnnotated = (tabId) => { annotatedTab = tabId; };
+const hideOverlay = (tabId) => overlay.hide(tabId, { annotations: annotatedTab === tabId });
 
 let lastImage = null;
 export const getLastImage = () => lastImage;
@@ -178,7 +185,7 @@ export async function look(target, { compare = 'reset', settle = false, whole = 
   const prep = { secrets: sec.data, compare, maxW: imageMode.maxW, zone: whole ? { ...imageMode.zone, zoneMax: 0 } : imageMode.zone, grid: showGrid, ...ultraOptions(tab) };
   const quality = imageMode.quality;
   const nMasked = sec.data?.rects.length ?? 0;
-  const cleanAfter = await overlay.hide(target.tabId);
+  const cleanAfter = await hideOverlay(target.tabId);
   tl = lap('look.calque_masque', tl);
   // Lot 2: the task's tab may be hidden; your screen is never switched for a picture.
   const shown = tab?.active === true;
@@ -447,7 +454,7 @@ async function fullShot(target, prep, { calm = false } = {}) {
   if (!sec.ok) return { error: { ok: false, code: sec.code, message: sec.message } };
   const tab = await chrome.tabs.get(target.tabId).catch(() => null);
   const options = { ...prep, secrets: sec.data, ...ultraOptions(tab) };
-  const cleanAfter = await overlay.hide(target.tabId);
+  const cleanAfter = await hideOverlay(target.tabId);
   const fromStream = () => snapshot({ freshAfter: cleanAfter, ...options });
   const fromDebugger = async () => {
     if (!isAttached(target.tabId)) throw new Error('no drive');

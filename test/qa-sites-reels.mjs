@@ -68,7 +68,7 @@ const readAccess = (panel) => panel.evaluate(`({
 
 async function sansAcces(measures) {
   const dir = buildTestExtension({ name: 'qa-sans-acces', hosts: [] });
-  const ctx = await setup({ name: 'qa-wiki-a', probe: dir });
+  const ctx = await setup({ name: 'qa-wiki-a', probe: dir, shown: true });
   try {
     const T = await hooksOf(ctx);
     const { panel, windowId } = await openWithPanel(ctx, T, HOME, 'Accueil_principal');
@@ -105,7 +105,7 @@ async function sansAcces(measures) {
 async function avecAcces(measures) {
   // The state after "Autoriser" is accepted: access to *.wikipedia.org, nothing else.
   const dir = buildTestExtension({ name: 'qa-avec-acces', hosts: ['https://*.wikipedia.org/*'] });
-  const ctx = await setup({ name: 'qa-wiki-b', probe: dir });
+  const ctx = await setup({ name: 'qa-wiki-b', probe: dir, shown: true });
   try {
     const T = await hooksOf(ctx);
     await T('return t.autoAllowSensitive(true);');
@@ -175,7 +175,7 @@ async function avecAcces(measures) {
 
 async function google(measures) {
   const dir = buildTestExtension({ name: 'qa-google', hosts: ['https://*.google.com/*'] });
-  const ctx = await setup({ name: 'qa-google', probe: dir });
+  const ctx = await setup({ name: 'qa-google', probe: dir, shown: true });
   try {
     const T = await hooksOf(ctx);
     const { windowId } = await openWithPanel(ctx, T, 'https://www.google.com/?hl=fr', 'google.com');

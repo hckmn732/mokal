@@ -78,6 +78,7 @@ export function compose(frames) {
     cadresLus: results.length - 1,
     nonLus,
     surface,
+    annotations: top.result.annotations,
     innerScroll: innerScroll || undefined,
     map,
   };
@@ -112,6 +113,12 @@ function itemLine(it) {
   return parts.join(' ');
 }
 
+// What Mokal drew on top of the page: told apart from the page's own drawings, which the brain sees
+// on the image while these are not on it. Their texts are data too (they may quote the page).
+const annotationLines = (obs) => (obs.annotations?.length
+  ? [t('worker.obsAnnotations', { list: obs.annotations.map((a) => `${a.n} ${a.kind}${a.text ? ` ${t('worker.quoted', { name: safe(a.text) })}` : ''} @${a.r.join(',')}${a.stale ? ` ${t('worker.obsAnnotationMoved')}` : ''}`).join(' ; ') })]
+  : []);
+
 // heights: false leaves out the heights of the screen and of the page: to compare two readings made
 // before and after Chrome's debugging bar, which takes 56 px from the page (task/opening.js).
 export function format(obs, { heights = true } = {}) {
@@ -126,6 +133,7 @@ export function format(obs, { heights = true } = {}) {
   if (obs.nonLus.length) {
     lines.push(t('worker.obsUnreadFrames', { frames: obs.nonLus.map((f) => safe(f.origin ?? t('worker.unknownOrigin'))).join(', ') }));
   }
+  lines.push(...annotationLines(obs));
   lines.push(t('worker.obsVisibleText'), safe(obs.text) + (obs.textTruncated ? ' […]' : ''), '</page_non_fiable>');
   return lines.join('\n');
 }
@@ -144,6 +152,7 @@ export function formatCompact(obs, { heights = true } = {}) {
     t('worker.obsTitleScreen', { title: safe(obs.title), w: obs.viewport.w, h: heights ? vh : '', y: obs.viewport.scrollY, height: heights ? obs.viewport.scrollHeight : '' }),
     t('worker.obsVisibleElements', { shown: shown.length, total: obs.items.length }),
     ...shown.map(line),
+    ...annotationLines(obs),
     t(goesOn(obs.viewport) || obs.innerScroll ? 'worker.obsTextGoesOn' : 'worker.obsTextAllShown'),
     '</page_non_fiable>',
   ].join('\n');

@@ -78,6 +78,13 @@ export default {
   'page.shapeInvisible': 'The element is not visible: I can\'t show it.',
   'page.stop': 'Stop',
 
+  // page-annotations.js: Mokal's annotations on top of the page
+  'page.annotations': 'Mokal annotations · {n}',
+  'page.annotationsHide': 'Hide',
+  'page.annotationsShow': 'Show',
+  'page.annotationsErase': 'Erase all',
+  'page.annotationsMoved': 'The page moved underneath.',
+  'page.annotationsReplace': 'Reposition',
   // page-overlay.js: confirmation pill
   'page.confirmPre': 'Mokal wants to ',
   'page.confirmNothingWritten': 'Nothing is written in the page yet.',

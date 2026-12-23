@@ -2,7 +2,7 @@
 // A line's text comes from the model, hence potentially from a page: it is
 // never executed, only compared against a closed list of verbs.
 
-import { TOPICS } from './prompt-parts.js';
+import { TOPICS, BEFORE } from './prompt-parts.js';
 
 const QUOTED = /^"((?:[^"\\]|\\.)*)"$/;
 const unquote = (s) => {
@@ -52,7 +52,7 @@ export function parseLine(raw) {
     // Dec 22 2026: a part of the instructions that did not come by itself (prompt-parts.js).
     case 'help': {
       const topic = unquote(args) ?? args;
-      return TOPICS.includes(topic) ? { verb, topic } : bad(line);
+      return topic === BEFORE || TOPICS.includes(topic) ? { verb, topic } : bad(line);
     }
     // Lot 10: files of the folder chosen in Settings › My data.
     case 'files': {
@@ -219,6 +219,9 @@ export function parseLine(raw) {
       for (let i = 0; i < nums.length; i += 2) points.push({ x: Number(nums[i]), y: Number(nums[i + 1]) });
       return { verb, points };
     }
+    // mark …: Mokal's own annotation on top of the page, which is not touched (page-annotations.js).
+    case 'mark':
+      return parseMark(args) ?? bad(line);
     // zoom X Y L H: the area (X, Y, width L, height H) of the last image, at full resolution.
     case 'zoom': {
       const m = /^(\d{1,5})\s+(\d{1,5})\s+(\d{1,5})\s+(\d{1,5})$/.exec(args);
@@ -354,6 +357,27 @@ export function keySpec(name) {
   }
   return { name: canon, key, code, keyCode, text: shortcut ? undefined : text, ctrl, alt, shift, meta, bits };
 }
+// mark zone X Y W H, line or arrow X1 Y1 X2 Y2, path X1 Y1 X2 Y2 …, text X Y, each with a "text" at
+// the end (needed for text only); mark clear [N]. null if it is not one of these.
+const MARK_TEXT_MAX = 120;
+function parseMark(args) {
+  const c = /^clear(?:\s+(\d{1,3}))?$/.exec(args);
+  if (c) return { verb: 'mark', kind: 'clear', n: c[1] === undefined ? null : Number(c[1]), points: [], text: '' };
+  const m = /^(zone|line|arrow|path|text)((?:\s+\d{1,5})+)(?:\s+(".*"))?$/.exec(args);
+  if (!m) return null;
+  const kind = m[1];
+  const v = m[2].trim().split(/\s+/).map(Number);
+  const text = m[3] === undefined ? '' : unquote(m[3])?.trim();
+  if (text === undefined || (kind === 'text' && !text)) return null;
+  const points = [];
+  for (let i = 0; i + 1 < v.length; i += 2) points.push({ x: v[i], y: v[i + 1] });
+  if (v.length % 2 || (kind === 'path' ? points.length < 2 || points.length > 32 : points.length !== (kind === 'text' ? 1 : 2))) return null;
+  if (kind === 'zone') {
+    if (points[1].x < 2 || points[1].y < 2) return null;
+    points[1] = { x: points[0].x + points[1].x, y: points[0].y + points[1].y };
+  }
+  return { verb: 'mark', kind, points, text: text.slice(0, MARK_TEXT_MAX) };
+}
 export const ACTION_VERBS = new Set(['click', 'type', 'press']);
 export const NAV_VERBS = new Set(['back', 'forward', 'open', 'tab']);
 export const SHAPE_VERBS = new Set(['point', 'circle', 'arrow', 'highlight']);
@@ -461,13 +485,13 @@ function fmtParam({ name, value }) {
 // the verb goes out as it was (refused as before), then the next line. Only text is joined: the
 // result is read by parseLine like any other line.
 // A verb alone on its line: the refusal shows the right form (Dec 21 2026).
-const BARE_EXAMPLES = { click: 'click #N', press: 'press "Enter"', type: 'type #N "texte"', fill: 'fill #N "texte"', hover: 'hover #N', say: 'say "…"', open: 'open "https://…"', tab: 'tab N', clickxy: 'clickxy X Y', aim: 'aim X Y', dblclickxy: 'dblclickxy X Y', drag: 'drag X1 Y1 X2 Y2', hold: 'hold X Y MS', path: 'path X1 Y1 X2 Y2 X3 Y3', tap: 'tap "a" "b"', keys: 'keys "texte"', wait: 'wait MS', zoom: 'zoom X Y W H', help: `help ${TOPICS.join(' | ')}` };
+const BARE_EXAMPLES = { click: 'click #N', press: 'press "Enter"', type: 'type #N "texte"', fill: 'fill #N "texte"', hover: 'hover #N', say: 'say "…"', open: 'open "https://…"', tab: 'tab N', clickxy: 'clickxy X Y', aim: 'aim X Y', dblclickxy: 'dblclickxy X Y', drag: 'drag X1 Y1 X2 Y2', hold: 'hold X Y MS', mark: 'mark zone X Y W H "…"', path: 'path X1 Y1 X2 Y2 X3 Y3', tap: 'tap "a" "b"', keys: 'keys "texte"', wait: 'wait MS', zoom: 'zoom X Y W H', help: `help ${TOPICS.join(' | ')}` };
 export function bareVerbHint(line) {
   const verb = String(line ?? '').trim().toLowerCase();
   if (!NEEDS_ARGS.has(verb)) return null;
   return { verb, example: BARE_EXAMPLES[verb] ?? `${verb} …` };
 }
-const NEEDS_ARGS = new Set(['press', 'tap', 'type', 'click', 'say', 'keys', 'open', 'hover', 'fill', 'cite', 'remember', 'files', 'upload', 'extract', 'step', 'point', 'circle', 'arrow', 'highlight', 'media', 'clickxy', 'aim', 'dblclickxy', 'drag', 'hold', 'path', 'zoom', 'wait', 'tab', 'watch', 'reflex', 'help']);
+const NEEDS_ARGS = new Set(['press', 'tap', 'type', 'click', 'say', 'keys', 'open', 'hover', 'fill', 'cite', 'remember', 'files', 'upload', 'extract', 'step', 'point', 'circle', 'arrow', 'highlight', 'media', 'clickxy', 'aim', 'dblclickxy', 'drag', 'hold', 'path', 'mark', 'zoom', 'wait', 'tab', 'watch', 'reflex', 'help']);
 export class LineJoiner {
   constructor() { this.held = null; }
   push(lines) {
@@ -495,7 +519,7 @@ export class LineJoiner {
 // Dec 22 2026: a line after which the page is as it was, as far as Mokal is concerned: it only
 // speaks or reads, or it was refused before anything reached the page. Anything else, or any
 // doubt (an element gone or covered, a site that did not react), counts as touched.
-const TALKS_OR_READS = new Set(['invalide', 'say', 'done', 'remember', 'cite', 'files', 'extract', 'observe', 'help']);
+const TALKS_OR_READS = new Set(['invalide', 'say', 'done', 'remember', 'cite', 'files', 'extract', 'observe', 'help', 'mark']);
 // Steps that failed only between Mokal and the brain (a line not run, not understood, or a sentence
 // kept back): never read aloud, nor shown in a bubble, nor given to the Live voice as a refusal.
 export const BRAIN_NOTES = new Set(['line_ignored', 'line_invalid', 'say_doubtful']);
@@ -505,3 +529,5 @@ export const leavesPageAlone = (verb, result) => TALKS_OR_READS.has(verb) || (re
 // Verbs that act: such a line failing (or not understood) stops the rest of the
 // turn, and the automatic image that follows waits for the page to settle.
 export const STOPS_REST = new Set(['click', 'type', 'press', 'fill', 'upload', 'undo', 'scroll', 'back', 'forward', 'open', 'tab', 'media', 'hover', 'clickxy', 'aim', 'dblclickxy', 'drag', 'keys', 'hold', 'path', 'tap']);
+// A failed line of these too: what follows ("say", "done") would claim a drawing that is not there.
+export const FAILS_REST = new Set([...STOPS_REST, 'mark']);

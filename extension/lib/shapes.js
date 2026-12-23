@@ -78,5 +78,41 @@
     return out;
   }
 
-  root.__mokalShapes = { layout, PAD, GAP, LABEL_H };
+  // --- Annotations (page-annotations.js) -------------------------------------
+  // A point drawn when its content was at `from`, now that it is at `now`. scales: what is drawn
+  // inside grows with it (an image, a chart); a block of text that grows does not stretch.
+  function follow(p, from, now, scales) {
+    const kx = scales && from.w ? now.w / from.w : 1;
+    const ky = scales && from.h ? now.h / from.h : 1;
+    return { x: now.x + (p.x - from.x) * kx, y: now.y + (p.y - from.y) * ky };
+  }
+
+  // Two pictures of a drawing area (RGBA, same size): the share of what was drawn in the first one
+  // that is no longer there in the second, from 0 to 1. A chart that moves loses nearly all of it;
+  // a stroke added with the site's own pen, almost nothing. null: nothing was drawn.
+  const DIFF = 60; // sum of the four channels
+  const INK_MIN = 12; // pixels
+  function inkLost(before, after) {
+    const far = (a, i, b, j) => Math.abs(a[i] - b[j]) + Math.abs(a[i + 1] - b[j + 1]) + Math.abs(a[i + 2] - b[j + 2]) + Math.abs(a[i + 3] - b[j + 3]) > DIFF;
+    // The background: the most frequent colour.
+    const seen = new Map();
+    let bg = 0;
+    let most = 0;
+    for (let i = 0; i < before.length; i += 4) {
+      const key = ((before[i] >> 4) << 12) | ((before[i + 1] >> 4) << 8) | ((before[i + 2] >> 4) << 4) | (before[i + 3] >> 4);
+      const c = (seen.get(key) ?? 0) + 1;
+      seen.set(key, c);
+      if (c > most) { most = c; bg = i; }
+    }
+    let ink = 0;
+    let lost = 0;
+    for (let i = 0; i < before.length; i += 4) {
+      if (!far(before, i, before, bg)) continue;
+      ink++;
+      if (far(before, i, after, i)) lost++;
+    }
+    return ink < INK_MIN ? null : lost / ink;
+  }
+
+  root.__mokalShapes = { layout, follow, inkLost, PAD, GAP, LABEL_H };
 })(globalThis);

@@ -12,8 +12,8 @@ import { scopedExec } from './scope.js';
 
 const FILES = ['lib/shapes.js', 'lib/page-actions.js', 'lib/page-overlay.js'];
 
-async function inject(tabId, frameIds) {
-  await injectFiles({ tabId, frameIds }, FILES);
+async function inject(tabId, frameIds, files = FILES) {
+  await injectFiles({ tabId, frameIds }, files);
 }
 
 async function call(tabId, frameId, func, args = []) {
@@ -51,12 +51,28 @@ export async function clear(tabId) {
 
 // Before a capture. Returns 0 if no overlay was visible, otherwise the instant
 // (Date.now) after which displayed images are overlay-free.
-export async function hide(tabId, { bar = false } = {}) {
-  const rs = await everywhereWith(tabId, (o) => globalThis.__mokalOverlay?.hide(o) ?? { had: false }, [{ bar }]);
+export async function hide(tabId, { bar = false, annotations = false } = {}) {
+  const rs = await everywhereWith(tabId, (o) => globalThis.__mokalOverlay?.hide(o) ?? { had: false }, [{ bar, annotations }]);
   return Math.max(0, ...rs.filter((r) => r?.had).map((r) => r.at));
 }
 export async function show(tabId) {
   await everywhere(tabId, () => globalThis.__mokalOverlay?.show());
+}
+
+// --- Annotations (page-annotations.js), in the page itself (frame 0) ---------
+// shape: { kind, points: shares of the width of the tab, text }.
+export async function annotate(tabId, shape) {
+  try {
+    await inject(tabId, [0], [...FILES, 'lib/page-annotations.js']);
+    const r = await call(tabId, 0, (s) => globalThis.__mokalAnnotations.add(s), [shape]);
+    return r ?? { ok: false, code: 'overlay_unavailable', message: t('worker.overlayNoResponse') };
+  } catch (e) {
+    return { ok: false, code: 'overlay_unavailable', message: t('worker.overlayCannotDraw', { message: e.message }) };
+  }
+}
+// n: one of them, null for all. { count: erased, left: numbers that remain }.
+export async function clearAnnotations(tabId, n = null) {
+  return await call(tabId, 0, (k) => globalThis.__mokalAnnotations?.clear(k) ?? null, [n]).catch(() => null) ?? { ok: true, count: 0, left: [] };
 }
 
 // --- Pills -----------------------------------------------------------
