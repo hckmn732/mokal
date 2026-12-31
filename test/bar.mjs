@@ -144,7 +144,7 @@ try {
   const has12 = await barA.evaluate("!!document.getElementById('mic') && !!document.getElementById('live')");
   await barA.evaluate("document.getElementById('live').click(); true");
   const err12 = await waitFor(() => barA.evaluate("!document.getElementById('err').hidden && document.getElementById('err').textContent"), 5000);
-  check('12. Boutons dicter et Live ; Live sans clé : la raison s\'affiche dans la barre', has12 && /Live/.test(err12 || ''), { has12, err12 });
+  check('12. Boutons dicter et Live ; Live sans clé : la raison s\'affiche dans la barre', has12 && /clé/.test(err12 || ''), { has12, err12 });
 
   // 13. The × of the bar: gone everywhere; Alt+T brings it back.
   await barA.evaluate("document.getElementById('quit').click(); true");

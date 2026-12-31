@@ -1,8 +1,7 @@
 // Model lists read at each provider (Dec 19 2026), for the grouped pickers of the Settings.
 //
 // Only the key goes out (GET …/models): no page, no request. The answer is kept 10 minutes;
-// "refresh" reads it again. Gemini Live and Fish give no list for their real-time models:
-// fixed lists. Tags and descriptions only for names Mokal knows; the others are shown as is.
+// "refresh" reads it again. Google and Fish: their one dictation model, a fixed list. Tags and descriptions only for names Mokal knows; the others are shown as is.
 //
 // Also: the service a pasted key comes from, read from its form when that form is not
 // ambiguous (detectService). Never a try at several services.
@@ -11,6 +10,7 @@ import { getKey } from '../keys.js';
 import { getSettings } from '../settings.js';
 import { brainSlot, slotForAddress } from '../services.js';
 import { t } from '../i18n.js';
+import { currentModel } from '../stt.js';
 
 const TIMEOUT_MS = 8000;
 const KEEP_MS = 10 * 60 * 1000;
@@ -23,8 +23,10 @@ const KNOWN = {
   'claude-haiku-5-5': { desc: 'settings.catalog.fast', tags: ['fast', 'images', '$'] },
   'claude-fable-5-2': { desc: 'settings.catalog.strongest', tags: ['images', '$$$$'] },
   'deepseek-flash': { desc: 'settings.catalog.dsFlash', tags: ['rec', 'images', '$'] },
-  'gemini-live-duplex-1': { desc: 'settings.catalog.geminiLive', tags: ['vision', 'search'] },
-  'realtime-1-mini': { desc: 'settings.catalog.fishLive', tags: [] },
+  'transcribe-stream-2': { desc: 'settings.catalog.sttFish', tags: ['rec'] },
+  'gemini-transcribe-live-1': { desc: 'settings.catalog.sttLive', tags: [] },
+  'gpt-live-transcribe': { desc: 'settings.catalog.sttLive', tags: [] },
+  'gpt-transcribe': { desc: 'settings.catalog.sttFile', tags: [] },
   'whisper-1': { desc: 'settings.catalog.whisper', tags: [] },
 };
 const ORDER = Object.keys(KNOWN);
@@ -36,10 +38,9 @@ const SERVICES = {
   chatgpt: { list: 'openai', filter: (id) => /^(gpt-|o\d|chatgpt-)/.test(id) && !NOT_CHAT.test(id) },
   deepseek: { list: 'openai', filter: () => true },
   openai: { list: 'openai', filter: () => true }, // the other compatible service: everything it gives
-  'live-openai': { list: 'openai', filter: (id) => /realtime/.test(id) },
   'stt-openai': { list: 'openai', filter: (id) => /whisper|transcribe/.test(id) },
-  'live-gemini': { fixed: ['gemini-live-duplex-1'] },
-  'live-fish': { fixed: ['realtime-1-mini'] },
+  'stt-gemini': { fixed: ['gemini-transcribe-live-1'] },
+  'stt-fish': { fixed: ['transcribe-stream-2'] },
 };
 const describe = (id) => ({ id, desc: KNOWN[id] ? t(KNOWN[id].desc) : '', tags: KNOWN[id]?.tags ?? [] });
 function sortModels(ids) {
@@ -62,7 +63,6 @@ async function where(service) {
     case 'chatgpt': return { base: s.chatgpt.baseUrl, key: await getKey('openai') };
     case 'deepseek': return { base: s.deepseek.baseUrl, key: await getKey('deepseek') };
     case 'openai': return { base: s.openai.baseUrl, key: await getKey(brainSlot(s, 'openai')), keyOptional: true };
-    case 'live-openai': return { base: s.live.baseUrl, key: await getKey(slotForAddress(s, s.live.baseUrl)) };
     case 'stt-openai': return { base: s.voice.baseUrl, key: await getKey(slotForAddress(s, s.voice.baseUrl)) };
     default: return {};
   }
@@ -103,7 +103,7 @@ export async function listModels(service, { refresh = false } = {}) {
   if (!w.key && !w.keyOptional) return { ok: false, code: 'no_key', message: t('settings.catalog.noKey') };
   const r = await fetchIds(spec.list, w.base, w.key);
   if (!r.ok) return r;
-  const ids = r.ids.filter(spec.filter);
+  const ids = r.ids.filter((id) => spec.filter(id) && (service !== 'stt-openai' || currentModel(w.base, id) === id));
   const out = { at: Date.now(), models: sortModels(ids), suggested: service === 'chatgpt' ? suggestChatgpt(ids) : null };
   cache.set(service, out);
   return { ok: true, ...out };

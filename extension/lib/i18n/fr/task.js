@@ -28,7 +28,7 @@ export default {
   'task.stopShortcut': 'Arrêtée par le raccourci d\'arrêt.',
   'task.stopDebuggerBar': 'Arrêtée par « Annuler » sur le bandeau du débogueur.',
   'task.stopPill': 'Arrêtée par le bouton Stop de la pastille (page).',
-  'task.stopLive': 'Arrêtée à la demande de la session Live.',
+  'task.stopLive': 'Arrêtée à ta demande, dite en Live.',
   'task.stopMcp': 'Arrêtée à la demande du client MCP.',
   'task.stopDriveRevoked': 'Arrêtée : tu as retiré ton accord pour Drive.',
   'task.stopTabClosed': 'La page de la tâche a été fermée : tâche arrêtée.',

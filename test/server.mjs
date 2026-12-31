@@ -14,7 +14,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { acceptWebSocket } from '../gateway/mokal-mcp.mjs';
+import { sttFakes } from './stt-fakes.mjs';
 
 const PAGES = fileURLToPath(new URL('./pages/', import.meta.url));
 // Configurable port (MOKAL_PORT): several suites can run at the same time.
@@ -295,15 +295,8 @@ export async function startServer({ port = PORT, hosts = HOSTS } = {}) {
   const model = { requests: [] }; // requests received by the fake providers
   // Fake transcription: the test imposes the text, the status and a delay.
   const stt = { text: 'remplis le formulaire', texts: [], status: 200, delayMs: 0, requests: [] };
-  // Fake real-time service (Live): tokens, connections, received messages; the test
-  // drives the current connection (rt.current.send / close).
-  const rt = { mintStatus: 200, mints: [], tokens: new Set(), sessions: [], current: null, createdDelayMs: 0 };
-  // Fake Fish (Dec 19 2026): single-use tokens from /fish/v1/auth/tokens, then the same
-  // WebSocket protocol as OpenAI Realtime, token in the subprotocols ["bearer", token].
-  const fish = { mintStatus: 200, mintBody: null, mints: [], tokens: new Set(), sessions: [], current: null };
-  // Fake Gemini: interaction, token, revocation; the WebRTC answer is made by a page of
-  // the test browser (gem.answer(offerSdp) → answerSdp, set by the test).
-  const gem = { status: 200, requests: [], tokens: new Set(), revoked: [], offers: [], answer: null };
+  // Fake services that transcribe while you speak: Fish, Google, OpenAI.
+  const voices = sttFakes({ now });
 
   async function handler(req, res) {
     const url = new URL(req.url, `http://${req.headers.host}`);
@@ -346,7 +339,7 @@ export async function startServer({ port = PORT, hosts = HOSTS } = {}) {
     }
 
     // Model lists (Settings redesign, Dec 19 2026): GET …/models. A key ending in "bad" is refused.
-    const lists = { '/anthropic/v1/models': ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'], '/openai/v1/models': ['gpt-6.1', 'gpt-6.1-mini', 'gpt-realtime-2.1', 'whisper-1'], '/openai-local/v1/models': ['qwen3:14b', 'mistral-small'] };
+    const lists = { '/anthropic/v1/models': ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'], '/openai/v1/models': ['gpt-6.1', 'gpt-6.1-mini', 'gpt-realtime-2.1', 'gpt-live-transcribe', 'gpt-transcribe', 'whisper-1'], '/openai-local/v1/models': ['qwen3:14b', 'mistral-small'] };
     if (lists[url.pathname] && req.method === 'GET') {
       const auth = String(req.headers['x-api-key'] ?? req.headers.authorization ?? '');
       model.lists = model.lists ?? [];
@@ -357,60 +350,7 @@ export async function startServer({ port = PORT, hosts = HOSTS } = {}) {
       return;
     }
 
-    if (url.pathname === '/fish/v1/auth/tokens' && req.method === 'POST') {
-      let raw = '';
-      for await (const c of req) raw += c;
-      const rec = { at: now(), headers: { ...req.headers }, body: JSON.parse(raw) };
-      fish.mints.push(rec);
-      res.setHeader('content-type', 'application/json');
-      res.statusCode = fish.mintStatus;
-      if (fish.mintStatus !== 200) { res.end(JSON.stringify(fish.mintBody ?? { message: 'refusé (test)' })); return; }
-      const token = `ek-fish-test${Math.random().toString(36).slice(2)}`;
-      fish.tokens.add(token);
-      res.statusCode = 201;
-      res.end(JSON.stringify({ token, expires_in: rec.body.ttl_seconds ?? 60 }));
-      return;
-    }
-    if (url.pathname.startsWith('/gemini/v1beta/interactions')) {
-      let raw = '';
-      for await (const c of req) raw += c;
-      const rec = { at: now(), method: req.method, path: url.pathname, query: url.search, headers: { ...req.headers }, body: raw ? JSON.parse(raw) : null };
-      gem.requests.push(rec);
-      res.setHeader('content-type', 'application/json');
-      if (gem.status !== 200) { res.statusCode = gem.status; res.end(JSON.stringify({ error: { message: 'refusé (test)' } })); return; }
-      if (req.method === 'POST' && url.pathname === '/gemini/v1beta/interactions') { res.end(JSON.stringify({ id: 'int_test', status: 'in_progress' })); return; }
-      if (req.method === 'POST' && /\/interactions\/int_test\/auth_tokens$/.test(url.pathname)) {
-        const hex = Math.random().toString(16).slice(2).padEnd(16, '0');
-        gem.tokens.add(`auth_tokens/${hex}`);
-        res.end(JSON.stringify({ auth_token: `auth_tokens/${hex}`, expires_at: new Date(Date.now() + 1800000).toISOString() }));
-        return;
-      }
-      if (req.method === 'DELETE' && /\/auth_tokens\/[0-9a-f]+$/.test(url.pathname)) { gem.revoked.push(url.pathname.split('/').pop()); res.end('{}'); return; }
-      if (req.method === 'POST' && url.pathname === '/gemini/v1beta/interactions/int_test:webrtc') {
-        const tok = url.searchParams.get('auth_token');
-        gem.offers.push({ at: now(), tokenOk: gem.tokens.has(tok), sdp: rec.body?.offer_sdp });
-        if (!gem.tokens.has(tok) || !gem.answer) { res.statusCode = 401; res.end('{}'); return; }
-        const answer_sdp = await gem.answer(rec.body.offer_sdp);
-        res.end(JSON.stringify({ answer_sdp }));
-        return;
-      }
-      res.statusCode = 404;
-      res.end('{}');
-      return;
-    }
-    if (url.pathname === '/openai/v1/realtime/client_secrets' && req.method === 'POST') {
-      let raw = '';
-      for await (const c of req) raw += c;
-      const rec = { at: now(), headers: { ...req.headers }, body: JSON.parse(raw) };
-      rt.mints.push(rec);
-      res.setHeader('content-type', 'application/json');
-      res.statusCode = rt.mintStatus;
-      if (rt.mintStatus !== 200) { res.end(JSON.stringify({ error: { message: 'refusé (test)' } })); return; }
-      const value = `ek_test_${Math.random().toString(36).slice(2)}`;
-      rt.tokens.add(value);
-      res.end(JSON.stringify({ value, expires_at: Math.floor(Date.now() / 1000) + 60, session: rec.body.session }));
-      return;
-    }
+    if (await voices.http(req, res, url)) return;
 
     if (url.pathname === '/openai/v1/audio/transcriptions' && req.method === 'POST') {
       const chunks = [];
@@ -514,58 +454,7 @@ export async function startServer({ port = PORT, hosts = HOSTS } = {}) {
     });
     s.on('upgrade', (req, socket) => {
       const url = new URL(req.url, `http://${req.headers.host}`);
-      if (url.pathname === '/fish/v1/realtime') {
-        const offered = String(req.headers['sec-websocket-protocol'] ?? '').split(',').map((x) => x.trim());
-        const tok = offered[0] === 'bearer' ? offered[1] : url.searchParams.get('token');
-        const session = { at: now(), url: req.url, protocols: offered, headers: { ...req.headers }, tokenOk: fish.tokens.has(tok), received: [], closed: null };
-        fish.sessions.push(session);
-        if (!session.tokenOk) { acceptWebSocket(req, socket, { status: [401, 'Unauthorized'] }); return; }
-        fish.tokens.delete(tok); // single use
-        const ws = acceptWebSocket(req, socket, { pickProtocol: (l) => (l.includes('bearer') ? 'bearer' : null) });
-        session.send = (o) => ws.send(JSON.stringify(o));
-        session.close = (code, reason) => ws.close(code, reason);
-        ws.onmessage = (raw) => {
-          let m;
-          try { m = JSON.parse(raw); } catch { return; }
-          const r = { at: Date.now(), type: m.type };
-          if (m.type === 'input_audio_buffer.append') r.bytes = Buffer.from(m.audio, 'base64').length;
-          else r.msg = m;
-          session.received.push(r);
-          if (m.type === 'session.update') session.send({ type: 'session.updated', session: m.session });
-          // Like the real service: each response.create gets an (empty) response.
-          if (m.type === 'response.create') {
-            const id = `resp_${session.received.length}`;
-            session.send({ type: 'response.created', response: { id } });
-            setTimeout(() => session.send({ type: 'response.done', response: { id, status: 'completed', output: [] } }), 30);
-          }
-        };
-        ws.onclose = (code, reason) => { session.closed = { at: Date.now(), code, reason }; };
-        fish.current = session;
-        setTimeout(() => { session.createdAt = Date.now(); session.send({ type: 'session.created', session: { id: 'sess_fish', model: url.searchParams.get('model') } }); }, 50);
-        return;
-      }
-      if (url.pathname !== '/openai/v1/realtime') { socket.destroy(); return; }
-      const offered = String(req.headers['sec-websocket-protocol'] ?? '').split(',').map((x) => x.trim());
-      const tok = offered.find((x) => x.startsWith('openai-insecure-api-key.'))?.slice('openai-insecure-api-key.'.length);
-      const session = { at: now(), url: req.url, protocols: offered, headers: { ...req.headers }, tokenOk: rt.tokens.has(tok), received: [], closed: null };
-      rt.sessions.push(session);
-      if (!session.tokenOk || !offered.includes('realtime')) { acceptWebSocket(req, socket, { status: [401, 'Unauthorized'] }); return; }
-      rt.tokens.delete(tok); // a token can only be used once
-      const ws = acceptWebSocket(req, socket, { pickProtocol: () => 'realtime' });
-      session.ws = ws;
-      session.send = (o) => ws.send(JSON.stringify(o));
-      session.close = (code, reason) => ws.close(code, reason);
-      ws.onmessage = (raw) => {
-        let m;
-        try { m = JSON.parse(raw); } catch { return; }
-        const r = { at: Date.now(), type: m.type };
-        if (m.type === 'input_audio_buffer.append') r.bytes = Buffer.from(m.audio, 'base64').length;
-        else r.msg = m;
-        session.received.push(r);
-      };
-      ws.onclose = (code, reason) => { session.closed = { at: Date.now(), code, reason }; };
-      rt.current = session;
-      setTimeout(() => { session.createdAt = Date.now(); session.send({ type: 'session.created', session: { id: 'sess_test', type: 'realtime', model: url.searchParams.get('model') } }); }, rt.createdDelayMs);
+      if (!voices.upgrade(req, socket, url)) socket.destroy();
     });
     s.once('error', reject);
     s.listen(port, host, () => resolve(s));
@@ -576,9 +465,7 @@ export async function startServer({ port = PORT, hosts = HOSTS } = {}) {
     streams,
     model,
     stt,
-    rt,
-    fish,
-    gem,
+    voices,
     url: (path, host = hosts[0]) => `http://${host}:${port}${path}`,
     close: () => Promise.all(servers.map((s) => new Promise((r) => {
       s.closeAllConnections?.();

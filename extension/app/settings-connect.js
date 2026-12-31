@@ -1,4 +1,4 @@
-// "Connect a provider" (Dec 20 2026), the same form for the brain, dictation and Live:
+// "Connect a provider" (Dec 20 2026), the same form for the brain and the dictation:
 // the key, then the provider (detected from the key when its form says so), then for "Other"
 // its name and address; "Test the connection" reads the model list; only after a test that
 // answered can it be saved (the worker tests once more before saving: lib/connect.js).
@@ -19,8 +19,8 @@ const LOOKS = {
   'compat:xai': ['X', 'var(--logo-custom)', 'api.x.ai'], 'compat:together': ['T', 'var(--logo-custom)', 'api.together.xyz'], 'compat:fireworks': ['F', 'var(--logo-custom)', 'api.fireworks.ai'],
   'compat:ollama': ['L', 'var(--logo-custom)', 'localhost:11434'], 'compat:lmstudio': ['S', 'var(--logo-custom)', 'localhost:1234'],
   other: ['+', 'var(--logo-custom)', ''], 'other-anthropic': ['+', 'var(--logo-custom)', ''],
-  'stt-openai': ['O', 'var(--logo-openai)', 'OpenAI'], 'stt-other': ['+', 'var(--logo-custom)', ''], 'stt-chrome': ['◎', 'var(--logo-chrome)', ''],
-  'live-openai': ['O', 'var(--logo-openai)', 'OpenAI'], 'live-gemini': ['G', 'var(--logo-gemini)', 'Google'], 'live-fish': ['F', 'var(--logo-fish)', ''],
+  'stt-openai': ['O', 'var(--logo-openai)', ''], 'stt-other': ['+', 'var(--logo-custom)', ''], 'stt-chrome': ['◎', 'var(--logo-chrome)', ''],
+  'stt-gemini': ['G', 'var(--logo-gemini)', ''], 'stt-fish': ['F', 'var(--logo-fish)', ''],
 };
 const logoOf = (choice, label) => {
   const [letter, color] = LOOKS[choice] ?? [String(label ?? '?').slice(0, 1).toUpperCase(), 'var(--logo-custom)'];

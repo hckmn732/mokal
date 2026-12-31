@@ -27,7 +27,8 @@
 //  G13. Panel open, icon clicked on a tab out of the group: it joins.
 //  G14. Request (panel, dictation, "Rejouer", routine) on a page out of scope: refused before any
 //      executeScript, nothing sent to the model.
-//  G15. Live: no image and mokal_read refused out of scope; back on a group tab: not refused.
+//  G15. (rewritten Dec 30 2026: Live only listens) A request heard by Live out of scope: refused like
+//       a typed one, nothing read nor sent.
 //  G16. MCP out of scope: mokal_status gives page null; mokal_observe and mokal_task refused.
 //  G17. Tab in one of your groups ("Travail"), then called: it stays in its group, joins through
 //      the list, is marked; "Retirer de Mokal" takes it out.
@@ -211,12 +212,10 @@ try {
   const g2Text = await T("return t.i18n.t('worker.outOfScope');");
   check('G11. Commande vocale instantanée hors groupe : refusée, même phrase que le panneau', r11?.code === 'out_of_scope' && r11.message === g2Text, { r11, g2Text });
 
-  // G15. Live.
-  const f15 = await T(`return t.tasks.liveFrame(${F.id});`);
-  const read15 = await T('return t.live.readPage();');
-  await show(A);
-  const a15 = await T(`return t.tasks.liveFrame(${A.id});`);
-  check('G15. Live hors groupe : ni image ni lecture (mokal_read) ; sur A : pas refusé pour la portée', f15?.code === 'out_of_scope' && read15?.ok === false && a15?.code !== 'out_of_scope', { f15, read15, a15: a15?.code ?? a15?.ok });
+  // G15. Live (Dec 30 2026: it only listens, its sentences are requests like the others).
+  const n15 = scripted.requests.length;
+  const r15 = await T(`return t.tasks.startTask({ id: 'g15', request: 'lis la page', windowId: ${F.windowId}, source: 'live' });`);
+  check('G15. Demande dite en Live hors groupe : refusée comme une demande tapée, rien n\'est lu ni envoyé', r15?.ok === false && r15.code === 'out_of_scope' && scripted.requests.length === n15, r15);
 
   // G16. MCP.
   await show(F);

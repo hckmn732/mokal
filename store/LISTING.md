@@ -45,7 +45,7 @@ It builds `dist/mokal-0.1.0.zip` from `extension/` only. It refuses the package 
 >
 > **Panel closed**: a small pill on each page opens a floating input bar (Alt+T); answers arrive as bubbles. The site cannot read what you type.
 >
-> **Your voice**: Alt+Shift+M to dictate. Live mode for a continuous conversation, with OpenAI Realtime, Gemini Live Duplex (which can also see the tab) or Fish Audio.
+> **Your voice**: Alt+Shift+M to dictate. Live mode keeps listening and turns each sentence into a request, with written answers. Dictation through Chrome's recognition, OpenAI, Google or Fish Audio.
 >
 > **Your services, your keys**: Anthropic, OpenAI, DeepSeek, or any OpenAI-compatible service, including a model on your own computer. Each key is tested before it is saved, and kept encrypted.
 >
@@ -69,7 +69,7 @@ It builds `dist/mokal-0.1.0.zip` from `extension/` only. It refuses the package 
 | `tabGroups` | Group the tabs a task opens itself (to compare pages) under "Mokal". Mokal never touches other groups or tabs. |
 | `storage` | Settings, consents, local history. Keys are kept encrypted on the computer (non-extractable device key), or in memory only if the user chooses. |
 | `tabCapture` | An image of the current page, after a user gesture. |
-| `offscreen` | An invisible document for the microphone, Live audio and page images (audio APIs do not exist in the service worker). |
+| `offscreen` | An invisible document for the microphone and page images (audio APIs do not exist in the service worker). |
 | `tts` | Speak answers and impossible actions aloud, with the system's voices. |
 | `alarms` | Reconnect to the local MCP gateway, if the user turned it on. |
 | `debugger` | Drive mode only: real clicks and real typing for sites that ignore scripted events. Attached only during a Drive task, on that task's tab, and detached at the end. The browser shows its banner, and Cancel stops everything. Nothing else uses it. |
@@ -83,7 +83,7 @@ It builds `dist/mokal-0.1.0.zip` from `extension/` only. It refuses the package 
 Data handled, to declare:
 
 - **Website content** (text, elements, images of the page): sent to the model provider the user chose, after their consent.
-- **Personal communications**: voice recordings, sent to the transcription or voice service the user chose, after consent.
+- **Personal communications**: voice recordings, sent to the transcription service the user chose, after consent.
 - **Authentication information**: the user's API keys, kept encrypted on their computer (or in memory only, by choice), never sent anywhere but to their own services.
 
 Commitments to tick (all true):

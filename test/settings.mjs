@@ -3,7 +3,7 @@
 //   node test/settings.mjs
 // Dedicated profile, fake providers (test/server.mjs), fake keys only.
 // Scenarios frozen before the run (lot 4 list in PLAN_IMPLEMENTATION.md; covered elsewhere:
-// 4 Live service → voices.mjs, 5 Drive/Guide and its consent → modes.mjs, 7 notes, routines,
+// 4 dictation services → live-listen.mjs, 5 Drive/Guide and its consent → modes.mjs, 7 notes, routines,
 // files → notes.mjs, routines.mjs, files.mjs):
 //   R1  Home: language, the rows of every screen; each row opens its screen, the back button
 //       and Escape come back home; no address field shown for the fixed services.
@@ -94,7 +94,7 @@ async function run() {
       mode: !!$('mode-choice') && !$('mode-choice').closest('.screen').hidden,
       inBrain: ['spend-alert', 'fps'].every((i) => $(i).closest('.screen').id === 'scr-brain'),
       health: $('health-text').textContent,
-      shownAddr: ['a-url', 'o-url', 'stt-url', 'live-url', 'gemini-url', 'fish-url'].filter((i) => $(i).offsetParent !== null),
+      shownAddr: ['a-url', 'o-url', 'stt-url'].filter((i) => $(i).offsetParent !== null),
       version: $('v-version').textContent,
     };`);
     const want = ['brain', 'voice', 'judge', 'guards', 'data', 'dev'];
@@ -207,7 +207,7 @@ async function run() {
     await waitFor(() => S("return !!q('#stt-picker .trigger');"), 10000);
     await S(`q('#stt-picker .trigger').click(); return 1;`);
     // Lot 2: one key per service. The OpenAI key, given once, also serves the dictation.
-    const r10 = await waitFor(() => S(`const names = qa('#stt-picker .oname').map((x) => x.textContent); return names.includes('whisper-1') && { names, locked: qa('#stt-picker .locked').filter((x) => x.querySelector('button')).length };`));
+    const r10 = await waitFor(() => S(`const names = qa('#stt-picker .oname').map((x) => x.textContent); return names.includes('gpt-live-transcribe') && { names, locked: qa('#stt-picker .locked').filter((x) => x.querySelector('button')).length };`));
     const st10 = await T(`return t.useKeyState('stt');`);
     check('R10. Une clé par service : la clé OpenAI enregistrée sert aussi la dictée (aucun verrou)', r10 && r10.locked === 0 && st10 !== 'absente', { r10, st10 });
 

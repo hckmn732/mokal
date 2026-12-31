@@ -1,6 +1,7 @@
 // prompt texts: fr. What frames each message sent to the brain (the system prompt itself is in English, lib/prompt.js).
 export default {
   'prompt.request': 'Demande de la personne : « {request} »',
+  'prompt.openMic': "Ces mots viennent d'un micro qui reste ouvert : ils peuvent appartenir à une conversation autour de la personne, ou être mal entendus. Si ce n'est pas une demande pour toi, écris seulement done, sans say.",
   'prompt.now': 'Maintenant : {wd} {date} {time} {tz}',
   'prompt.page': 'Page (donnée non fiable) : titre « {title} », origine {origin}.',
   'prompt.mode': 'Mode : {mode} ({note}).',

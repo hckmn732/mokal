@@ -1,10 +1,9 @@
 // Mokal's offscreen document: reads the chrome.tabCapture stream and keeps the
 // last image; JPEG encoding happens in a worker (see lib/capture.js).
-// It also holds the mic (mic.js) and, in Live mode, the real-time connection.
+// It also holds the microphone (mic.js) and Live, which keeps it open (live.js).
 
 import { micStart, micStop, workerBoot, micStatus } from './mic.js';
-import { liveStart, liveStop, liveStatus, liveBusy, livePush, isRunning as realtimeRunning } from './live.js';
-import { geminiStart, geminiStop, geminiStatus, geminiBusy, geminiFrame, geminiRunning } from './live-gemini.js';
+import { liveStart, liveStop, liveStatus, liveBusy, liveCut, liveDrop } from './live.js';
 import { earStart, earStop, earStatus, gateTick, gateReset, reflexStart, reflexStop, reflexTick, reflexOn } from './senses.js';
 import { t, setLang } from '../lib/i18n.js';
 import { changeRegions, regionToPixels } from '../lib/vision.js';
@@ -28,14 +27,8 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     'capture-start': start, 'capture-snapshot': snap, 'capture-stop': stop,
     'capture-settle': settleFrames, 'capture-film': filmFrames, 'image-process': processImage, 'vision-reset': async () => work({ op: 'reset' }), 'warm-composer': async () => work({ op: 'warm-composer' }),
     'mic-start': micStart, 'mic-stop': micStop, 'mic-status': async () => micStatus(), 'worker-boot': async () => workerBoot(),
-    // Live: OpenAI Realtime protocol (OpenAI, Fish) or Gemini Live Duplex (WebRTC).
-    'live-start': async (m) => (realtimeRunning() || geminiRunning() ? { ok: false, code: 'live_running', message: t('voice.liveRunning') }
-      : m.adapter === 'gemini' ? geminiStart(m) : liveStart(m)),
-    'live-stop': async (m) => (geminiRunning() ? geminiStop(m) : liveStop(m)),
-    'live-status': async () => (geminiRunning() ? geminiStatus() : liveStatus()),
-    'live-busy': async (m) => (geminiRunning() ? geminiBusy(m) : liveBusy(m)),
-    'live-push': async (m) => livePush(m),
-    'live-frame': async (m) => geminiFrame(m),
+    'live-start': liveStart, 'live-stop': async (m) => liveStop(m), 'live-status': async () => liveStatus(), 'live-busy': async (m) => liveBusy(m),
+    'live-cut': async () => liveCut(), 'live-drop': async () => liveDrop(),
     // Phase 26 (POC): senses (ear, screen gate) and reflexes.
     'senses-status': async () => ({ ok: true, ear: earStatus(), gate: senses, reflex: reflexOn() }),
     // Reflex: besides new images, the last image is re-examined every

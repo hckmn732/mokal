@@ -201,6 +201,10 @@ chrome.runtime.onConnect.addListener((port) => {
         case 'voices': result = { ok: true, ...(await voice.voiceView()) }; break;
         case 'live.start': result = await live.startLive({ windowId: m.windowId }); break;
         case 'live.stop': result = live.stopLive('stopped'); break;
+        case 'live.cut': result = await live.cutSentence(); break;
+        case 'live.drop': result = await live.dropSentence(); break;
+        case 'live.unwait': result = live.unwait(String(m.turnId ?? '')); break;
+        case 'live.pending.clear': live.clearPending(); result = { ok: true }; break;
         case 'live.journal': result = { ok: true, text: await live.journalText() }; break;
         case 'attach.policy': case 'attach.list': case 'attach.add': case 'attach.remove':
           result = await tasks.attachCommand(m, Number.isInteger(m.tabId) ? m.tabId : null); break;
@@ -249,6 +253,9 @@ chrome.runtime.onConnect.addListener((port) => {
       else if (m.cmd === 'mic') result = await voice.toggle({ windowId: tab.windowId, source: 'barre' });
       else if (m.cmd === 'mic.stop') result = await voice.stopTake({ cancel: m.cancel === true });
       else if (m.cmd === 'live') result = live.isLive() ? live.stopLive('stopped') : await live.startLive({ windowId: tab.windowId });
+      else if (m.cmd === 'live.cut') result = await live.cutSentence();
+      else if (m.cmd === 'live.drop') result = await live.dropSentence();
+      else if (m.cmd === 'live.unwait') result = live.unwait(String(m.turnId ?? ''));
       else if (m.cmd === 'quit') result = await closeMokal(tab.id);
       else if (/^attach\.(policy|list|add|remove)$/.test(m.cmd)) result = await tasks.attachCommand(m, tab.id);
       else result = { ok: false, code: 'unknown_command', message: t('worker.unknownCommand', { cmd: String(m.cmd).slice(0, 40) }) };
@@ -276,11 +283,13 @@ async function closeMokal(tabId) {
 const PANEL_BACK_MS = 800;
 tasks.onPanelsChange((closed) => {
   if (closed == null) return;
+  const { sessionId } = live.getLiveState();
   setTimeout(() => {
     if (tasks.panelWindowIds().has(closed)) return;
     const task = tasks.getState().task;
     voice.hush(task?.target?.windowId === closed ? task.id : null);
-    if (!live.isLive() || live.liveWindow() === closed) live.stopLive('stopped');
+    // Not the one you have started since, from the floating bar.
+    if (live.getLiveState().sessionId === sessionId && (!sessionId || live.liveWindow() === closed)) live.stopLive('stopped');
   }, PANEL_BACK_MS);
 });
 // The pill's height, for its site, and its × (lib/page-bar.js, main frame of the tab only).
@@ -367,7 +376,13 @@ detachLeftovers().catch(() => {});
 
 voice.setTaskStarter(tasks.startTask);
 voice.setTaskStopper((via) => tasks.stopTask(via));
-live.wire({ startTask: tasks.startTask, stopTask: tasks.stopTask, getState: tasks.getState, subscribe: tasks.watch, liveFrame: tasks.liveFrame, liveSensitive: tasks.liveSensitive });
+const held = async (tab) => !(await tasks.pageHeld(tab.id, new URL(tab.url).origin).catch(() => null))?.ok;
+voice.setAround({ liveOpen: () => live.isLive() || live.isStarting(), mode: () => tasks.getState().mode, held });
+live.wire({
+  startTask: tasks.startTask, stopTask: tasks.stopTask, getState: tasks.getState, subscribe: tasks.watch, held,
+  dictating: voice.isDictating, hush: () => voice.hush(),
+  preRead: async (windowId) => { const [tab] = await chrome.tabs.query({ active: true, windowId }); if (tab) anticipate.signal({ tabId: tab.id }); },
+});
 mcp.wire({ startTask: tasks.startTask, stopTask: tasks.stopTask, getState: tasks.getState, subscribe: tasks.watch });
 chrome.alarms.onAlarm.addListener(mcp.onAlarm);
 mcp.boot();

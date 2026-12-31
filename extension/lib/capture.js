@@ -28,10 +28,10 @@ export async function ensureOffscreen() {
   if (open.length) return;
   await chrome.offscreen.createDocument({
     url: 'offscreen/offscreen.html',
-    // AUDIO_PLAYBACK: Live mode audio is played here (measured in phase 0: with
-    // USER_MEDIA, the document is not closed after 30 s).
-    reasons: ['USER_MEDIA', 'AUDIO_PLAYBACK', 'WEB_RTC'],
-    justification: 'Read the image of the current page, the microphone while speaking, and hold the Live mode voice connection.',
+    // AUDIO_PLAYBACK: a tab that is listened to is still heard by you (offscreen/senses.js).
+    // Measured in phase 0: with USER_MEDIA, the document is not closed after 30 s.
+    reasons: ['USER_MEDIA', 'AUDIO_PLAYBACK'],
+    justification: 'Read the image of the current page, and the microphone while you dictate or while Live listens.',
   });
 }
 

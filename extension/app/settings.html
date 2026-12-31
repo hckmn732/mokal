@@ -193,25 +193,12 @@
         </header>
         <form id="voice-form" autocomplete="off">
           <h3 class="sgroup-title" data-i18n="settings.sttPick">Dictation</h3>
+          <p class="hint" data-i18n="settings.sttHint">One service for the microphone button and for Live. Live keeps listening: each sentence becomes a request, answered in writing.</p>
           <div id="stt-picker" class="picker inline flat"></div>
           <p id="stt-browser-warn" class="hint" hidden data-i18n="settings.sttBrowserWarn">With the browser's recognition, your voice goes to the service the browser chose (Google for Chrome): Mokal chooses neither the service nor what it does with it. In Brave, it may be missing.</p>
           <div hidden><select id="stt"></select><input id="stt-url"><input id="stt-model"></div>
-          <!-- Audit Dec 20 2026: connecting dictation sits under Dictation, not under Live. -->
           <div class="group add-group">
             <button id="stt-connect-open" type="button" class="row tap add"><span class="plus" aria-hidden="true">+</span><span class="grow" data-i18n="settings.connect.sttConnect">Connect dictation</span></button>
-          </div>
-        </form>
-
-        <form id="live-common" autocomplete="off">
-          <h3 class="sgroup-title" data-i18n="settings.liveShort">Conversation (Live)</h3>
-          <div id="live-picker" class="picker inline flat"></div>
-          <div class="group add-group">
-            <button id="live-connect-open" type="button" class="row tap add"><span class="plus" aria-hidden="true">+</span><span class="grow" data-i18n="settings.connect.liveConnect">Connect Live</span></button>
-          </div>
-          <div hidden><select id="live-provider"></select></div>
-          <div id="live-voice-box">
-            <h3 class="sgroup-title" data-i18n="settings.liveVoicePick">Live voice</h3>
-            <div class="group"><div id="live-voices" class="voices" role="radiogroup" aria-label="Live voice" data-i18n-aria-label="settings.liveVoicePick"></div></div>
           </div>
         </form>
 
@@ -223,7 +210,7 @@
             <select id="voice-name" form="voice-form"></select>
             <button id="voice-play" type="button" class="play" title="Listen" data-i18n-title="settings.listen">▶</button><!-- i18n-exempt: symbol -->
           </div>
-          <label class="row" for="ecoute-on"><span class="grow"><span class="t" data-i18n="settings.ecouteRow">Listen to the tab's sound</span><span class="s" data-i18n="settings.ecouteOn">Listening (trial, always on in continuous view): Mokal hears the tab's sound (played back for you), transcribes it, spots screen changes and reads subtitles and announced areas; the brain gets a text log every turn. Transcription: locally if Chrome already has the language, otherwise through the service in the Voice section (the sound goes to it).</span></span><input id="ecoute-on" class="sw" type="checkbox"></label>
+          <label class="row" for="ecoute-on"><span class="grow"><span class="t" data-i18n="settings.ecouteRow">Listen to the tab's sound</span><span class="s" data-i18n="settings.ecouteOn">Listening (trial, always on in continuous view): Mokal hears the tab's sound (played back for you), transcribes it, spots screen changes and reads subtitles and announced areas; the brain gets a text log every turn. Transcription: locally if Chrome already has the language, otherwise through the dictation's service when it takes recordings (OpenAI or compatible; the sound goes to it).</span></span><input id="ecoute-on" class="sw" type="checkbox"></label>
           <div class="row">
             <span id="mic-state" class="grow s"></span>
             <button id="mic-page" type="button" class="btn ghost" data-i18n="settings.micPage" data-i18n-title="settings.micPageHint" title="Opens a Mokal page that asks for microphone access">Allow the microphone</button>
@@ -234,56 +221,26 @@
         <details class="adv group">
           <summary class="row tap"><span class="grow t muted" data-i18n="settings.advanced">Advanced</span><span class="chev" aria-hidden="true">›</span></summary>
           <div class="row field">
-            <label class="grow t" for="live-cap"><span data-i18n="settings.liveCapShort">Daily spending cap ($)</span><span id="live-spent" class="s"></span></label>
-            <input id="live-cap" class="num" form="live-common" type="number" min="0" max="100" step="0.5">
+            <label class="grow t" for="live-cap"><span data-i18n="settings.liveCapShort">Live: daily spending cap ($)</span><span id="live-spent" class="s"></span></label>
+            <input id="live-cap" class="num" form="voice-form" type="number" min="0" max="100" step="0.5">
           </div>
           <div class="row field">
-            <label class="grow t" for="live-silence" data-i18n="settings.liveSilenceShort">Stop after silence (s)</label>
-            <input id="live-silence" class="num" form="live-common" type="number" min="30" max="600" step="10">
+            <label class="grow t" for="live-silence" data-i18n="settings.liveSilenceShort">Live: stop after silence (s)</label>
+            <input id="live-silence" class="num" form="voice-form" type="number" min="30" max="600" step="10">
           </div>
           <div class="row field">
             <label class="grow t" for="voice-lang" data-i18n="settings.voiceLangShort">Dictation language (fr, en, fr-CA…)</label>
             <input id="voice-lang" class="num wide" form="voice-form" autocomplete="off" spellcheck="false">
           </div>
-          <div id="gemini-adv">
-            <div class="row field">
-              <label class="grow t" for="gemini-voice" data-i18n="settings.liveGeminiVoice">Gemini voice</label>
-              <input id="gemini-voice" class="num wide" form="live-common" autocomplete="off" spellcheck="false">
-            </div>
-            <div class="row field">
-              <label class="grow t" for="gemini-thinking" data-i18n="settings.liveThinking">Gemini thinking</label>
-              <select id="gemini-thinking" form="live-common"><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select><!-- i18n-exempt: API values -->
-            </div>
-            <label class="row" for="gemini-vision"><span class="grow t" data-i18n="settings.liveVision">Vision: Gemini sees the tab (1 image per second, secret fields blacked out, cut on sensitive pages)</span><input id="gemini-vision" class="sw" form="live-common" type="checkbox"></label>
-            <label class="row" for="gemini-search"><span class="grow t" data-i18n="settings.liveSearch">Gemini may search Google (5,000 free searches a month, then $14 per 1,000)</span><input id="gemini-search" class="sw" form="live-common" type="checkbox"></label>
-            <p class="row s" data-i18n="settings.liveGeminiFree">Google's free tier: 5 sessions a day, and your data may be used by Google. With Gemini, keep the "confirmations" guardrail on: a page read or seen may try to make the voice act.</p>
-          </div>
-          <div class="row field" id="fish-voice-field">
-            <label class="grow t" for="fish-voice" data-i18n="settings.liveFishVoice">Fish voice (32-character id, empty = default voice)</label>
-            <input id="fish-voice" class="num wide" form="live-common" autocomplete="off" spellcheck="false">
-          </div>
-          <div hidden>
-            <select id="live-voice" form="live-common"></select><input id="live-url" form="live-common"><input id="live-model" form="live-common">
-            <input id="gemini-url" form="live-common"><input id="gemini-model" form="live-common">
-            <input id="fish-url" form="live-common"><input id="fish-model" form="live-common">
-          </div>
-          <!-- Dec 20 2026: voice keys are set with "Connect dictation / Live" above (tested first). -->
+          <!-- Dec 20 2026: the dictation's key is set with "Connect dictation" above (tested first). -->
           <div class="subbox" hidden>
-            <p class="hint" data-i18n="settings.voiceOwnKeysHint">One key per service: the OpenAI key serves the brain, dictation and Live at OpenAI. Another address has its own key.</p>
+            <p class="hint" data-i18n="settings.voiceOwnKeysHint">One key per service: the OpenAI key serves the brain and the dictation at OpenAI. Another address has its own key.</p>
             <div id="stt-key-form" class="own-key">
               <p id="stt-key-state" class="state-line"></p>
               <div class="key-add">
                 <input id="stt-key" type="password" autocomplete="off" spellcheck="false" placeholder="Key of the dictation service" data-i18n-placeholder="settings.sttKeyPlaceholder">
                 <button id="stt-key-save" type="button" data-i18n="settings.keyAdd">Add</button>
                 <button id="stt-key-forget" type="button" data-i18n="settings.forgetShort">Forget</button>
-              </div>
-            </div>
-            <div id="live-key-form" class="own-key">
-              <p id="live-key-state" class="state-line"></p>
-              <div class="key-add">
-                <input id="live-key" type="password" autocomplete="off" spellcheck="false" placeholder="Key of the OpenAI Live service" data-i18n-placeholder="settings.liveKeyPlaceholder">
-                <button id="live-key-save" type="button" data-i18n="settings.keyAdd">Add</button>
-                <button id="live-key-forget" type="button" data-i18n="settings.forgetShort">Forget</button>
               </div>
             </div>
           </div>
@@ -460,7 +417,6 @@
     <div class="scrim" aria-hidden="true"></div>
     <div id="brain-connect" class="connect" role="dialog" aria-modal="true" aria-label="Add a service" data-i18n-aria-label="settings.addService" hidden></div>
     <div id="stt-connect" class="connect" role="dialog" aria-modal="true" aria-label="Connect dictation" data-i18n-aria-label="settings.connect.sttConnect" hidden></div>
-    <div id="live-connect" class="connect" role="dialog" aria-modal="true" aria-label="Connect Live" data-i18n-aria-label="settings.connect.liveConnect" hidden></div>
   </main>
 
   <script type="module" src="settings.js"></script>

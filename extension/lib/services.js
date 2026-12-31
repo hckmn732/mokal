@@ -1,7 +1,7 @@
 // One key per service (lot 2, Dec 20 2026).
 //
 // A key belongs to a service, not to a use: the OpenAI key pasted once serves the ChatGPT
-// brain, the dictation and Live when they go to OpenAI. Slots:
+// brain and the dictation when it goes to OpenAI. Slots:
 //   anthropic · openai (OpenAI's own service) · deepseek · gemini · fish
 //   custom:<host[:port]> for every other address ("compatible" services and "Other").
 // A custom slot is named after the origin of its address: a key never follows an address
@@ -18,8 +18,8 @@ export const FIXED_ADDR = {
   anthropic: (s) => s.anthropic?.baseUrl,
   openai: (s) => s.chatgpt?.baseUrl,
   deepseek: (s) => s.deepseek?.baseUrl,
-  gemini: (s) => s.live?.gemini?.baseUrl,
-  fish: (s) => s.live?.fish?.baseUrl,
+  gemini: (s) => s.voice?.gemini?.baseUrl,
+  fish: (s) => s.voice?.fish?.baseUrl,
 };
 
 export const originOf = (u) => { try { return new URL(u).origin; } catch { return ''; } };
@@ -30,8 +30,7 @@ export function customSlot(url) {
   return o ? `custom:${o.replace(/^[a-z]+:\/\//, '').toLowerCase()}` : null;
 }
 
-// An OpenAI-format address (dictation, Live with OpenAI Realtime): OpenAI's own key when it
-// goes to OpenAI's own origin, otherwise the key of that address.
+// An OpenAI-format address (dictation): OpenAI's own key when it goes to OpenAI's own origin, otherwise the key of that address.
 export function slotForAddress(s, url) {
   const o = originOf(url);
   if (!o) return null;
@@ -46,8 +45,11 @@ export function brainSlot(s, provider = s.provider) {
   if (provider === 'openai') return originOf(s.openai?.baseUrl) && originOf(s.openai?.baseUrl) === originOf(FIXED_ADDR.gemini(s)) ? 'gemini' : customSlot(s.openai?.baseUrl);
   return provider;
 }
-export const sttSlot = (s) => (s.voice?.stt === 'openai' ? slotForAddress(s, s.voice.baseUrl) : null);
-export const liveSlot = (s) => (s.live?.provider === 'openai' || !s.live?.provider ? slotForAddress(s, s.live?.baseUrl) : s.live.provider);
+export function sttSlot(s) {
+  const stt = s.voice?.stt;
+  if (stt === 'gemini' || stt === 'fish') return stt;
+  return stt === 'openai' ? slotForAddress(s, s.voice.baseUrl) : null; // Chrome: no key
+}
 
 export const isSlot = (slot) => FIXED.includes(slot) || /^custom:[a-z0-9.\-[\]:]+$/.test(String(slot ?? ''));
 

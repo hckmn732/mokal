@@ -139,7 +139,7 @@ async function body(phase, dir, first, wav) {
     measures.voixLocales = voices;
     await T(`return t.settings.setSettings({ voice: { stt: 'openai', baseUrl: ${J(server.url('/openai/v1'))}, model: 'whisper-test', lang: 'fr', voiceName: ${J(anyVoice?.name ?? '')} } });`);
     r = await T('return t.voice.startTake({ windowId: 1 });');
-    check('Sans clé : « Transcription impossible : clé absente »', r.code === 'transcription_no_key' && /clé absente/.test(r.message), r);
+    check('Sans clé : le message le dit et où la donner', r.code === 'transcription_no_key' && /clé.*Réglages/.test(r.message), r);
     await T(`return t.saveUseKey('stt', ${J(STT_KEY)});`);
 
     // 2. Dec 21 2026: the dictation key is the consent: pressing the microphone shows no consent card.

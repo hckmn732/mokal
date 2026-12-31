@@ -14,7 +14,8 @@ import { tk } from '../lib/util.js';
 import { ANTICIPATE_DEFAULTS } from '../lib/anticipate.js';
 import { renderMarkdown } from '../lib/markdown.js';
 import { fitInput } from './fit-input.js';
-import { dictatedText } from './dictated-text.js';
+import { dictatedText, heardNow } from './dictated-text.js';
+import { showWaiting } from './waiting-view.js';
 import { getRoutines } from '../lib/routines.js';
 import { t, setLang, getLang, onLangChange, applyDom, SPEECH_LOCALE } from '../lib/i18n.js';
 import { attachUi, bindAttachInputs } from './attach-ui.js';
@@ -1280,17 +1281,11 @@ function voiceHint() {
   if (document.activeElement === $('request')) return t('panel.focusHint');
   return t('panel.holdSpace');
 }
-const LIVE_NAMES = { openai: 'OpenAI', gemini: 'Gemini', fish: 'Fish' };
 function liveText(l) {
   if (!l?.sessionId) return null;
   if (l.status === 'connexion') return t('panel.liveConnecting');
-  const parts = [t('panel.liveConnected', { what: l.speaking ? t('panel.liveMokalSpeaking') : l.listening ? t('panel.liveListening') : t('panel.liveNoSound') })];
-  if (l.provider && l.provider !== 'openai') parts[0] += ` (${LIVE_NAMES[l.provider] ?? l.provider})`;
-  // The request as the voice passed it, word for word: a wrong product name shows here.
-  if (l.task) parts.push(t('panel.liveTask', { text: l.task }));
-  if (l.warn) parts.push(l.warn);
-  // The voice answered without asking Mokal anything (Dec 21 2026): nothing was done on the page.
-  if (l.noAction) parts.push(t('panel.liveNoAction'));
+  const parts = [`${t('panel.liveConnected', { what: l.listening ? t('panel.liveListening') : t('panel.liveNoSound') })} (${l.service})`];
+  if (l.message) parts.push(l.message);
   if (l.cost > 0.005) parts.push(t('panel.liveCost', { usd: l.cost.toFixed(2) }));
   return parts.join(' · ');
 }
@@ -1305,16 +1300,12 @@ function renderVoiceLine() {
   const live = liveText(l) ?? (!l?.sessionId ? fresh(l?.message) : null);
   const aside = dictatedAside && t('panel.dictatedAside', { text: dictatedAside });
   const msg = [aside, fresh(v?.message), v?.noVoice, live].filter(Boolean).join(' · ');
-  $('voice-line').hidden = !msg && !v?.pending && !l?.journal;
+  $('voice-line').hidden = !msg && !v?.pending && !l?.pending && !l?.journal;
   $('voice-msg').textContent = msg;
   $('voice-line').classList.toggle('error', !!(v?.error || (!l?.sessionId && l?.error)));
   // Live on: the line becomes a banner (lot 5A), whatever else it says.
   $('voice-line').classList.toggle('live', !!l?.sessionId);
-  $('pending-use').hidden = !v?.pending;
-  // The person's own words, offered as a request: never sent without this click.
-  const heard = l?.sessionId ? l.noAction?.you : null;
-  $('live-ask').hidden = !heard;
-  if (heard) $('live-ask').textContent = t('panel.liveAskMokal', { text: heard.length > 80 ? `${heard.slice(0, 79)}…` : heard });
+  $('pending-use').hidden = !v?.pending && !l?.pending;
   $('live-journal').hidden = !l?.journal;
   $('voice-hint').textContent = voiceHint();
 }
@@ -1327,9 +1318,13 @@ function renderVoice(v) {
   $('mic').style.setProperty('--lvl', String(v.status === 'ecoute' ? Math.min(1, v.level ?? 0) : 0));
   if (v.pending?.code === 'consent_required' && v.pending.recipient && !awaitingConsent) showConsent(v.pending.recipient, v.pending.text, currentTarget());
   if (state) $('status').textContent = statusLine(state, v);
-  dictatedAside = dictated.render(v, v.windowId == null || v.windowId === voiceWindow());
-  renderVoiceLine();
+  renderHeard();
   refreshStop();
+}
+function renderHeard() {
+  const v = heardNow(voiceState, liveState);
+  dictatedAside = dictated.render(v, v?.windowId == null || v.windowId === voiceWindow());
+  renderVoiceLine();
 }
 function renderLive(l) {
   if (!l) return;
@@ -1337,7 +1332,9 @@ function renderLive(l) {
   $('live').setAttribute('aria-pressed', String(on));
   $('live').classList.toggle('on', on);
   $('live').setAttribute('aria-label', on ? t('panel.endLive') : t('panel.liveLabel'));
-  renderVoiceLine();
+  showWaiting($('live-waiting'), l.waiting, send);
+  if (l.pending?.code === 'consent_required' && l.pending.recipient && !awaitingConsent) showConsent(l.pending.recipient, l.pending.text, currentTarget());
+  renderHeard();
   refreshStop();
 }
 // Hold (button or Space): the capture lasts as long as you hold. A short click:
@@ -1395,14 +1392,10 @@ document.addEventListener('keyup', (e) => {
 $('request').addEventListener('focus', renderVoiceLine);
 $('request').addEventListener('blur', renderVoiceLine);
 $('pending-use').addEventListener('click', () => {
-  if (voiceState?.pending?.text) { $('request').value = voiceState.pending.text; fitRequest(); }
-  send({ cmd: 'mic.pending.clear' });
+  const text = voiceState?.pending?.text ?? liveState?.pending?.text;
+  if (text) { $('request').value = text; fitRequest(); }
+  send({ cmd: voiceState?.pending ? 'mic.pending.clear' : 'live.pending.clear' });
   $('request').focus();
-});
-$('live-ask').addEventListener('click', async () => {
-  const text = liveState?.noAction?.you;
-  if (!text) return;
-  showError(await runRequest(text, currentTarget()));
 });
 $('live-journal').addEventListener('click', async () => {
   const r = await send({ cmd: 'live.journal' });
@@ -1492,7 +1485,7 @@ bindAttachInputs(attachments, { button: $('attach'), input: $('attach-input'), p
 
 $('ask').addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (dictated.submit(voiceState)) return; // dictated text: the take ends and sends it, once
+  if (dictated.submit(heardNow(voiceState, liveState))) return; // dictated text: the take ends and sends it, once
   const request = $('request').value.trim();
   if (!request) return;
   // During a reconnection, the displayed state predates the disconnection: the request is sent
@@ -1566,6 +1559,7 @@ $('consent-yes').addEventListener('click', async () => {
   if (rec.kind === 'voix') return showInfo(t('panel.consentVoiceOk'));
   if (rec.kind === 'live') return showInfo(t('panel.consentLiveOk'));
   if (voiceState?.pending) send({ cmd: 'mic.pending.clear' });
+  if (liveState?.pending) send({ cmd: 'live.pending.clear' });
   const where = target ?? currentTarget();
   if (!where) return showError({ ok: false, message: t('panel.chooseTarget') });
   await runRequest(request, where);

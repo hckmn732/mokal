@@ -36,7 +36,7 @@ import { driveRefusal } from './task/actions.js';
 import { scopedExec, inScope, outOfScopeMessage } from './scope.js';
 
 // What sw.js, the UI and the test bench call on tasks.
-export { getLastImage, getObsLaps, resetObsLaps, retryStream, visionHooks, liveFrame, liveSensitive } from './task/vision.js';
+export { getLastImage, getObsLaps, resetObsLaps, retryStream, visionHooks, pageHeld } from './task/vision.js';
 export { MAX_TURNS, setRetryDelays } from './task/loop.js';
 export { userTookOver, pageDialog, resumeTask, allowSensitive, scopeChanged } from './task/pause.js';
 export { REACTION_MS, showCite, getLastExtractPayload } from './task/actions.js';

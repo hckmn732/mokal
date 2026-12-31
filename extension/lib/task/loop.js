@@ -430,10 +430,11 @@ async function openConversation(r) {
   if (pre.result?.preRead) dispatch({ type: 'task.anticipated', read: true });
   const observation = firstObservation(pre.result, getLastObservation(), r.continuous);
   // Anticipation D: the first turn prepared while you typed, kept only for exactly this.
-  const { used: spec, dropped } = takeSpec({ request: state.task.request, tabId: r.target.tabId, mode: state.task.mode, ...readKeyOf(observation), conv: r.convNew ? null : r.conv });
+  const openMic = state.task.source === 'live';
+  const { used: spec, dropped } = takeSpec({ openMic, request: state.task.request, tabId: r.target.tabId, mode: state.task.mode, ...readKeyOf(observation), conv: r.convNew ? null : r.conv });
   if (spec) dispatch({ type: 'task.anticipated', think: 'used' });
   else if (dropped) dispatch({ type: 'task.anticipated', think: 'dropped', droppedTokens: dropped.tokens });
-  const built = spec ?? await buildOpening({ conv: r.conv, request: state.task.request, mode: state.task.mode, target: state.task.target, observation, before: chatBefore(state, r.startTabId), routine: state.task.routine, ultra: r.settings?.image === 'ultra' });
+  const built = spec ?? await buildOpening({ openMic, conv: r.conv, request: state.task.request, mode: state.task.mode, target: state.task.target, observation, before: chatBefore(state, r.startTabId), routine: state.task.routine, ultra: r.settings?.image === 'ultra' });
   const convo = built.convo;
   r.priorRequests = built.priorRequests; // lot 8: the judge reads your words, word for word
   r.startOrigin ??= r.target?.origin;

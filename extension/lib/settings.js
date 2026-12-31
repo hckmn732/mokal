@@ -8,7 +8,7 @@
 // - The "Demo" provider sends nothing to anyone: no consent to ask for.
 
 import { keyState, forgetKey, keySlots, reset as resetKeys } from './keys.js';
-import { FIXED, FIXED_ADDR, brainSlot, customSlot, isSlot, liveSlot, slotForAddress, slotLabel, sttSlot } from './services.js';
+import { FIXED, FIXED_ADDR, brainSlot, customSlot, isSlot, slotForAddress, slotLabel, sttSlot } from './services.js';
 import { normalizeHost } from './gate.js';
 import { available as driveAvailable } from './drive.js';
 import { GUARD_LABELS } from './features.js';
@@ -17,6 +17,7 @@ import { MODES } from './state.js';
 import { LANG_CHOICES, setLang, t } from './i18n.js';
 import { anticipateSettings } from './anticipate.js';
 import { scopeDefaults, SCOPES } from './scope-rule.js';
+import { currentModel, sttService } from './stt.js';
 
 export const BLOCKED_MAX = 200;
 const CUSTOMS_MAX = 20;
@@ -57,24 +58,19 @@ export const DEFAULTS = {
   deepseek: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', images: true, effort: 'high' },
   // Restricted sites: Mokal reads and does nothing there without your consent for the task.
   blocked: [],
-  // Voice (phase 7). stt: 'openai' (/audio/transcriptions endpoint, with its
-  // key) or 'navigateur' (Chrome's recognition: the audio goes to a service
-  // we don't choose). reply: when Mokal speaks. voiceName: chosen local voice. OpenAI address
-  // and model filled in: only the key remains to be given.
-  voice: { stt: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'whisper-1', lang: 'auto', reply: 'voix', voiceName: '' },
-  // Live (phase 8): OpenAI Realtime, temporary tokens only. Dec 19 2026: three voice
-  // services to choose from (provider): OpenAI Realtime (fields at the top level, as
-  // before), Gemini Live Duplex 1 and Fish realtime-1-mini. silenceStopS: Live stops
-  // after this much silence (no task running). dailyCapUsd: estimated spend per day
-  // (Gemini and Fish, billed by the minute); 0 = no cap.
-  live: {
-    provider: 'openai',
-    baseUrl: 'https://api.openai.com/v1', model: 'gpt-realtime-2.1', voice: 'marin',
-    gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-live-duplex-1', voice: 'Fola', thinking: 'low', vision: true, search: true },
-    fish: { baseUrl: 'https://api.fish.audio/v1', model: 'realtime-1-mini', voice: '' },
-    silenceStopS: 60,
-    dailyCapUsd: 2,
+  // Voice (phase 7). stt: the dictation service, one choice for the microphone button and for Live
+  // (lib/stt.js): 'openai' or any address in its format, 'gemini', 'fish', or 'navigateur' (Chrome's
+  // recognition: the audio goes to a service we don't choose). reply: when Mokal speaks.
+  // voiceName: chosen local voice. Addresses and models filled in: only a key remains to be given.
+  voice: {
+    stt: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-live-transcribe', lang: 'auto', reply: 'voix', voiceName: '',
+    gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-transcribe-live-1' },
+    fish: { baseUrl: 'https://api.fish.audio/v1', model: 'transcribe-stream-2' },
   },
+  // Live (Dec 30 2026): the microphone stays open and each sentence becomes a request (lib/live.js),
+  // with the dictation's service. silenceStopS: Live stops after this much silence (no task
+  // running). dailyCapUsd: estimated spend per day; 0 = no cap.
+  live: { silenceStopS: 60, dailyCapUsd: 2 },
   // MCP (phase 9): connection to the local gateway, disabled by default.
   mcp: { enabled: false, port: 47821 },
   pillAll: true, // Dec 19 2026: the pill on every page by default (was R5, only where Mokal was called)
@@ -121,14 +117,11 @@ export const SPEND_MIN = 1000;
 export const SPEND_MAX = 10000000;
 export const TURNS_MIN = 20;
 export const TURNS_MAX = 200;
-export const LIVE_PROVIDERS = ['openai', 'gemini', 'fish'];
-export const LIVE_LABELS = { openai: 'OpenAI Realtime', gemini: 'Gemini Live Duplex 1', fish: 'Fish realtime-1-mini' };
-// The settings of the chosen voice service: address, model, voice.
-export const liveService = (s) => (s.live.provider === 'openai' || !s.live[s.live.provider] ? { provider: 'openai', baseUrl: s.live.baseUrl, model: s.live.model, voice: s.live.voice } : { provider: s.live.provider, ...s.live[s.live.provider] });
-export const LIVE_VOICES = ['marin', 'cedar', 'alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse'];
 // Getters (enumerable): the labels follow the interface language.
 export const STT = {
   get openai() { return t('settings.sttOpenai'); },
+  gemini: 'Google (Gemini)',
+  fish: 'Fish Audio',
   get navigateur() { return t('settings.sttBrowser'); },
 };
 export const REPLIES = {
@@ -166,6 +159,10 @@ async function readSettings() {
   // existing scenarios talk to no one. The real extension starts on
   // Anthropic.
   const testBuild = typeof globalThis !== 'undefined' && globalThis.__mokalTestBuild === true;
+  const readVoice = (v = {}) => {
+    const out = { ...DEFAULTS.voice, ...v, gemini: { ...DEFAULTS.voice.gemini, ...(v.gemini ?? {}) }, fish: { ...DEFAULTS.voice.fish, ...(v.fish ?? {}) } };
+    return { ...out, model: currentModel(out.baseUrl, out.model) };
+  };
   settings = {
     provider: PROVIDERS[s.provider] ? s.provider : (testBuild ? 'demo' : DEFAULTS.provider),
     anthropic: { ...DEFAULTS.anthropic, ...(s.anthropic ?? {}) },
@@ -174,12 +171,8 @@ async function readSettings() {
     deepseek: { ...DEFAULTS.deepseek, ...(s.deepseek ?? {}) },
     customs: Array.isArray(s.customs) ? s.customs : [],
     blocked: Array.isArray(s.blocked) ? s.blocked : [],
-    voice: { ...DEFAULTS.voice, ...(s.voice ?? {}) },
-    live: {
-      ...DEFAULTS.live, ...(s.live ?? {}),
-      gemini: { ...DEFAULTS.live.gemini, ...(s.live?.gemini ?? {}) },
-      fish: { ...DEFAULTS.live.fish, ...(s.live?.fish ?? {}) },
-    },
+    voice: readVoice(s.voice),
+    live: { silenceStopS: s.live?.silenceStopS ?? DEFAULTS.live.silenceStopS, dailyCapUsd: s.live?.dailyCapUsd ?? DEFAULTS.live.dailyCapUsd },
     mcp: { ...DEFAULTS.mcp, ...(s.mcp ?? {}) },
     pillAll: s.pillAll !== false,
     ...scopeDefaults(s, { testBuild }),
@@ -305,7 +298,19 @@ export async function setSettings(patch) {
     if (v.model !== undefined) {
       const m = String(v.model).trim();
       if (m.length > 200 || /\s/.test(m)) return { ok: false, code: 'model_invalid', message: t('settings.errSttModel') };
-      nv.model = m;
+      nv.model = currentModel(nv.baseUrl, m);
+    }
+    for (const svc of ['gemini', 'fish']) {
+      if (v[svc]?.baseUrl !== undefined) {
+        const u = checkUrl(v[svc].baseUrl);
+        if (!u) return { ok: false, code: 'url_invalid', message: t('settings.errSttUrl') };
+        nv[svc].baseUrl = u.href.replace(/\/+$/, '');
+      }
+      if (v[svc]?.model !== undefined) {
+        const m = String(v[svc].model).trim();
+        if (!m || m.length > 200 || /\s/.test(m)) return { ok: false, code: 'model_invalid', message: t('settings.errSttModel') };
+        nv[svc].model = m;
+      }
     }
     if (v.lang !== undefined) {
       const l = String(v.lang).trim();
@@ -329,53 +334,6 @@ export async function setSettings(patch) {
   if (patch.live) {
     const v = patch.live;
     const nl = next.live;
-    if (v.baseUrl !== undefined) {
-      const u = checkUrl(v.baseUrl);
-      if (!u) return { ok: false, code: 'url_invalid', message: t('settings.errLiveUrl') };
-      nl.baseUrl = u.href.replace(/\/+$/, '');
-    }
-    if (v.model !== undefined) {
-      const m = String(v.model).trim();
-      if (!m || m.length > 200 || /\s/.test(m)) return { ok: false, code: 'model_invalid', message: t('settings.errLiveModel') };
-      nl.model = m;
-    }
-    if (v.voice !== undefined) {
-      if (!LIVE_VOICES.includes(v.voice)) return { ok: false, code: 'unknown_voice', message: t('settings.errLiveVoice', { value: String(v.voice) }) };
-      nl.voice = v.voice;
-    }
-    if (v.provider !== undefined) {
-      if (!LIVE_PROVIDERS.includes(v.provider)) return { ok: false, code: 'unknown_provider', message: t('settings.errLiveProvider', { value: String(v.provider) }) };
-      nl.provider = v.provider;
-    }
-    for (const svc of ['gemini', 'fish']) {
-      const pv = v[svc];
-      if (!pv) continue;
-      const target = nl[svc];
-      if (pv.baseUrl !== undefined) {
-        const u = checkUrl(pv.baseUrl);
-        if (!u) return { ok: false, code: 'url_invalid', message: t('settings.errLiveUrl') };
-        target.baseUrl = u.href.replace(/\/+$/, '');
-      }
-      if (pv.model !== undefined) {
-        const m = String(pv.model).trim();
-        if (!m || m.length > 200 || /\s/.test(m)) return { ok: false, code: 'model_invalid', message: t('settings.errLiveModel') };
-        target.model = m;
-      }
-      if (pv.voice !== undefined) {
-        const vo = String(pv.voice).trim();
-        const ok = svc === 'fish' ? (vo === '' || /^[0-9a-f]{32}$/.test(vo)) : /^[A-Za-z][A-Za-z-]{0,39}$/.test(vo);
-        if (!ok) return { ok: false, code: 'unknown_voice', message: t('settings.errLiveVoice', { value: vo }) };
-        target.voice = vo;
-      }
-      if (svc === 'gemini') {
-        if (pv.thinking !== undefined) {
-          if (!['low', 'medium', 'high'].includes(pv.thinking)) return { ok: false, code: 'unknown_thinking', message: t('settings.errLiveThinking') };
-          target.thinking = pv.thinking;
-        }
-        if (pv.vision !== undefined) target.vision = !!pv.vision;
-        if (pv.search !== undefined) target.search = !!pv.search;
-      }
-    }
     if (v.silenceStopS !== undefined) {
       const n = Number(v.silenceStopS);
       if (!Number.isInteger(n) || n < 30 || n > 600) return { ok: false, code: 'silence_invalid', message: t('settings.errLiveSilence') };
@@ -541,39 +499,18 @@ export function providerLabel(s, p = s.provider) {
 // consent stays valid when the language changes.
 const consentId = (whatIn) => whatIn('fr').join('|');
 
-// Where your voice goes (phase 7). null if transcription is not set up.
-export function voiceRecipient(s) {
-  const v = s.voice;
-  if (v.stt === 'navigateur') {
-    return {
-      kind: 'voix', provider: 'navigateur', label: STT.navigateur, origin: BROWSER_STT, model: null,
-      what: [
-        t('settings.whatVoiceBrowser'),
-      ],
-      whatId: 'voix-navigateur',
-    };
-  }
-  let origin = null;
-  try { origin = new URL(v.baseUrl).origin; } catch { /* missing address */ }
-  const whatIn = (lang) => [t('settings.whatVoice', null, lang), t('settings.whatVoiceLang', { lang: v.lang }, lang)];
-  const what = whatIn();
-  return { kind: 'voix', provider: 'openai', label: STT.openai, origin, model: v.model, what, whatId: consentId(whatIn), slot: sttSlot(s) };
-}
-
-// Where your voice goes in Live (phase 8): continuously, as long as the session is open.
-export function liveRecipient(s) {
-  const svc = liveService(s);
+// Where your voice goes: the dictation's service. Two consents (kinds), since Live listens for as
+// long as it is open: the microphone button sends one take ('voix'), Live everything it hears.
+const heardBy = (s, kind, label, whatIn, chromeWhat) => {
+  const svc = sttService(s);
+  if (svc.provider === 'navigateur') return { kind, provider: svc.provider, label: label(STT.navigateur), origin: BROWSER_STT, model: null, what: [t(chromeWhat)], whatId: `${kind}-navigateur` };
   let origin = null;
   try { origin = new URL(svc.baseUrl).origin; } catch { /* missing address */ }
-  const vision = svc.provider === 'gemini' && svc.vision;
-  const whatIn = (lang) => [
-    t('settings.whatLiveVoice', null, lang),
-    t('settings.whatLiveResults', null, lang),
-    ...(vision ? [t('settings.whatLiveVision', null, lang)] : []),
-  ];
-  const what = whatIn();
-  return { kind: 'live', provider: svc.provider, label: `${LIVE_LABELS[svc.provider]} (Live)`, origin, model: svc.model, what, whatId: consentId(whatIn), slot: liveSlot(s) };
-}
+  return { kind, provider: svc.provider, label: label(STT[svc.provider]), origin, model: svc.model, what: whatIn(), whatId: consentId(whatIn), slot: sttSlot(s) };
+};
+const spoken = (s, lang) => t('settings.whatVoiceLang', { lang: s.voice.lang }, lang);
+export const voiceRecipient = (s) => heardBy(s, 'voix', (x) => x, (lang) => [t('settings.whatVoice', null, lang), spoken(s, lang)], 'settings.whatVoiceBrowser');
+export const liveRecipient = (s) => heardBy(s, 'live', (x) => `${x} (Live)`, (lang) => [t('settings.whatLiveVoice', null, lang), spoken(s, lang)], 'settings.whatLiveBrowser');
 
 export async function hasConsent(rec) {
   await load();
@@ -683,11 +620,11 @@ const useState = async (slot, optional) => (!slot || optional || (await keyState
 export async function publicView() {
   await load();
   const rec = recipient(settings);
-  // The service of the brain, of the dictation's and OpenAI Live's addresses, and of the
-  // compatible brain service's address (whichever is chosen now).
+  // The service of the brain, of the dictation's address, and of the compatible brain service's
+  // address (whichever is chosen now).
   const slotOf = {
     brain: brainSlot(settings), stt: slotForAddress(settings, settings.voice.baseUrl),
-    live: slotForAddress(settings, settings.live.baseUrl), custom: customSlot(settings.openai.baseUrl),
+    custom: customSlot(settings.openai.baseUrl),
   };
   const slots = [...new Set([...FIXED, ...(await keySlots()), ...Object.values(slotOf).filter(Boolean)])];
   return {
@@ -703,13 +640,12 @@ export async function publicView() {
     uses: {
       brain: await useState(brainSlot(settings), settings.provider === 'demo' || (settings.provider === 'openai' && isLoopback(hostOf(settings.openai.baseUrl)))),
       stt: await useState(sttSlot(settings), false),
-      live: await useState(liveSlot(settings), false),
     },
     recipient: rec,
     consented: rec ? await hasConsent(rec) : true,
     consents: Object.keys(consents).map((key) => ({ key, ...splitConsentKey(key) })),
     voice: { stt: { ...STT }, replies: { ...REPLIES }, recipient: voiceRecipient(settings), consented: await hasConsent(voiceRecipient(settings)) },
-    live: { voices: LIVE_VOICES, providers: LIVE_PROVIDERS.map((k) => [k, LIVE_LABELS[k]]), spentToday: await spentToday(), recipient: liveRecipient(settings), consented: await hasConsent(liveRecipient(settings)) },
+    live: { spentToday: await spentToday(), recipient: liveRecipient(settings), consented: await hasConsent(liveRecipient(settings)) },
     drive: { available: driveAvailable(), consented: !guard('accordDrive') || !!driveConsent, declined: driveNo, terms: DRIVE_TERMS.map((k) => t(k)) },
     guards: Object.entries(currentGuards()).map(([k, on]) => ({ id: k, label: GUARD_LABELS[k] ? t(GUARD_LABELS[k]) : k, on })),
     turns: { min: TURNS_MIN, max: TURNS_MAX },
@@ -723,7 +659,7 @@ export async function publish() {
   }
 }
 
-// Estimated Live spend of the day (Gemini and Fish, billed by the minute), kept in
+// Estimated Live spend of the day (services billed by the minute of sound), kept in
 // chrome.storage.local: { day: 'YYYY-MM-DD', usd }. lib/live.js adds to it.
 // The local day (review I1: in UTC the counter restarted at 1 or 2 a.m. in France).
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

@@ -8,7 +8,8 @@ import { LOGO_MARK } from '../lib/logo.js';
 import { plainText } from '../lib/markdown.js';
 import { attachUi, bindAttachInputs } from '../app/attach-ui.js';
 import { fitInput } from '../app/fit-input.js';
-import { dictatedText } from '../app/dictated-text.js';
+import { dictatedText, heardNow } from '../app/dictated-text.js';
+import { showWaiting } from '../app/waiting-view.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -32,7 +33,8 @@ function postHeight() {
     const cs = getComputedStyle(document.body);
     const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     h = box.hidden ? 0 : Math.ceil(box.getBoundingClientRect().height + padY);
-    if ($('ask').classList.contains('busy')) w = Math.ceil($('ask').getBoundingClientRect().width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 2);
+    // Folded during a task, unless Live has words or waiting sentences to show under it.
+    if ($('ask').classList.contains('busy') && $('heard').hidden && $('live-waiting').hidden) w = Math.ceil($('ask').getBoundingClientRect().width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 2);
   } else h = box.hidden ? 0 : Math.ceil(box.getBoundingClientRect().height + 4);
   if (h === lastH && w === lastW) return;
   lastH = h;
@@ -52,7 +54,16 @@ function connect() {
   port.onMessage.addListener((m) => {
     if (m.type === 'state') { state = m.state; (part === 'bar' ? renderBar : renderBubbles)(); }
     if (m.type === 'voice') { voiceState = m.voice; if (part === 'bar') { renderDictated(); renderBar(); } }
-    if (m.type === 'live') { liveState = m.live; if (part === 'bar') renderBar(); }
+    if (m.type === 'live') {
+      const before = liveState;
+      liveState = m.live;
+      if (part === 'bar') {
+        // What Live has to say (no key, silence, answer on screen…), once.
+        if (before && liveState.error && liveState.message !== before.message) showErr(liveState.message);
+        renderDictated();
+        renderBar();
+      }
+    }
     if (m.type === 'reply') { pending.get(m.id)?.(m.result); pending.delete(m.id); }
     if (m.type === 'hide') parent.postMessage({ mokalBar: 'hide' }, '*');
   });
@@ -112,10 +123,12 @@ function doing(task) {
 // that could not start stays there, with the reason.
 const dictated = part === 'bar' ? dictatedText($('q'), { send, changed: () => grow() }) : null;
 function renderDictated() {
-  const v = voiceState;
+  const v = heardNow(voiceState, liveState);
+  if (!v) return;
   const had = dictated.active();
   dictated.render(v, v.windowId === windowId && document.visibilityState === 'visible');
-  if (had && !v.partial && v.pending?.text && !$('q').value) { $('q').value = v.pending.text; grow(); showErr(v.message); }
+  const from = v.live ? liveState : v;
+  if (had && !v.partial && from.pending?.text && !$('q').value) { $('q').value = from.pending.text; grow(); showErr(from.message); }
 }
 let wasBusy = false;
 // Lot 5B: the same attachments as the panel (the port knows the tab).
@@ -163,6 +176,11 @@ function renderBar() {
   const liveOn = !!liveState?.sessionId;
   $('live').classList.toggle('on', liveOn);
   $('live').setAttribute('aria-pressed', String(liveOn));
+  const mine = liveOn && liveState.windowId === windowId;
+  showWaiting($('live-waiting'), mine ? liveState.waiting : [], send);
+  // The box is folded away during a task: the words are shown under it.
+  $('heard').hidden = !(running && mine && liveState.partial);
+  $('heard').textContent = liveState?.partial ?? '';
   postHeight();
 }
 if (part === 'bar') {
@@ -180,7 +198,7 @@ if (part === 'bar') {
   });
   $('ask').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (dictated.submit(voiceState)) return;
+    if (dictated.submit(heardNow(voiceState, liveState))) return;
     const request = ta.value.trim();
     if (!request) return;
     $('send').disabled = true;

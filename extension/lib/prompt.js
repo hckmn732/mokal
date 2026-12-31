@@ -103,9 +103,11 @@ export function nowLine(now = new Date(), lang = getLang()) {
   return t('prompt.now', { wd, date: `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`, time: `${p(now.getHours())}:${p(now.getMinutes())}`, tz });
 }
 
-export function firstMessage({ request, mode, target, observation, routine = null, now = new Date() }) {
+// openMic: the request was heard by Live, whose microphone stays open.
+export function firstMessage({ request, mode, target, observation, routine = null, openMic = false, now = new Date() }) {
   const out = [
     t('prompt.request', { request }),
+    ...(openMic ? [t('prompt.openMic')] : []),
     nowLine(now),
     t('prompt.page', { title: neutralize(target?.title), origin: neutralize(target?.origin) }),
     modeLine(mode),

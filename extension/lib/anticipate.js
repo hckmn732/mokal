@@ -22,10 +22,11 @@ export function preReadUsable(pre, { tabId, url, now = Date.now() }) {
 }
 
 const norm = (s) => String(s ?? '').trim();
-// A prepared answer is kept only for exactly the same request, tab, mode, page reading and discussion.
+// A prepared answer is kept only for exactly the same request, tab, mode, page reading and
+// discussion, and never for words heard by Live (their first message says so).
 const BAR_PX = 80; // Chrome's debugging bar takes 56 px
-export function specUsable(spec, { request, tabId, mode, readKey, screenH = 0, conv, now = Date.now() }) {
-  return !!spec && norm(spec.request) === norm(request) && spec.tabId === tabId && spec.mode === mode
+export function specUsable(spec, { request, tabId, mode, readKey, screenH = 0, conv, openMic = false, now = Date.now() }) {
+  return !!spec && !openMic && norm(spec.request) === norm(request) && spec.tabId === tabId && spec.mode === mode
     && spec.readKey === readKey && Math.abs((spec.screenH ?? 0) - screenH) <= BAR_PX && spec.conv === conv && now - spec.at <= ANTICIPATE_DEFAULTS.maxAgeMs;
 }
 

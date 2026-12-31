@@ -17,12 +17,15 @@ import { BANC_BUILD } from './build.mjs';
 import { ATTACH, launch } from './cdp.mjs';
 
 // Solo: real keys (Escape, Space, Enter), focus and field blur, microphone.
-const SOLO = new Set(['modes', 'services', 'guards-off', 'tab-sessions', 'hidden-tab', 'bar', 'export', 'own-tabs', 'notes', 'routines', 'files', 'keys-draw', 'i18n', 'task-lifecycle', 'dictation', 'dictation-text', 'silence', 'real-site-cases', 'discussion-voice', 'guide-auto-advance', 'welcome-and-pills', 'continuous-view', 'video', 'voices', 'settings', 'film', 'name-wait', 'panel', 'attach', 'float', 'judge', 'a11y', 'games', 'anticipate', 'scope', 'live-journal', 'live-gestures', 'ultra-eco', 'fewer-captures', 'prompt-parts', 'annotations', 'foreign-frame']);
-const ALL = ['smoke', 'e2e', 'page-reading', 'brain-providers', 'new-messages', 'confirmations', 'overlay', 'drive', 'live-realtime', 'mcp-gateway', 'navigation', 'panel-and-shields', 'step-card-and-fill',
-  'task-lifecycle', 'dictation', 'dictation-text', 'silence', 'real-site-cases', 'discussion-voice', 'guide-auto-advance', 'welcome-and-pills', 'continuous-view', 'video', 'modes', 'services', 'guards-off', 'tab-sessions', 'tab-return', 'chats', 'hidden-tab', 'bar', 'export', 'own-tabs', 'notes', 'routines', 'files', 'keys-draw', 'i18n', 'voices', 'settings', 'film', 'name-wait', 'panel', 'attach', 'float', 'judge', 'a11y', 'games', 'anticipate', 'scope', 'live-journal', 'live-gestures', 'ultra-eco', 'fewer-captures', 'prompt-parts', 'annotations', 'foreign-frame', 'long-discussion', 'audit-visuel'];
+const SOLO = new Set(['modes', 'services', 'guards-off', 'tab-sessions', 'hidden-tab', 'bar', 'export', 'own-tabs', 'notes', 'routines', 'files', 'keys-draw', 'i18n', 'task-lifecycle', 'dictation', 'dictation-text', 'silence', 'real-site-cases', 'discussion-voice', 'guide-auto-advance', 'welcome-and-pills', 'continuous-view', 'video', 'settings', 'film', 'name-wait', 'panel', 'attach', 'float', 'judge', 'a11y', 'games', 'anticipate', 'scope', 'live-listen', 'media-commands', 'ultra-eco', 'fewer-captures', 'prompt-parts', 'annotations', 'foreign-frame']);
+const ALL = ['smoke', 'e2e', 'page-reading', 'brain-providers', 'new-messages', 'confirmations', 'overlay', 'drive', 'mcp-gateway', 'navigation', 'panel-and-shields', 'step-card-and-fill',
+  'task-lifecycle', 'dictation', 'dictation-text', 'silence', 'real-site-cases', 'discussion-voice', 'guide-auto-advance', 'welcome-and-pills', 'continuous-view', 'video', 'modes', 'services', 'guards-off', 'tab-sessions', 'tab-return', 'chats', 'hidden-tab', 'bar', 'export', 'own-tabs', 'notes', 'routines', 'files', 'keys-draw', 'i18n', 'settings', 'film', 'name-wait', 'panel', 'attach', 'float', 'judge', 'a11y', 'games', 'anticipate', 'scope', 'live-listen', 'media-commands', 'ultra-eco', 'fewer-captures', 'prompt-parts', 'annotations', 'foreign-frame', 'long-discussion', 'audit-visuel'];
 // Suites that run in the shared Chrome (T2 extends the list); the others
 // still launch their own Chrome, as before.
 const SHARED = new Set(['smoke', 'e2e']);
+// Suites run one part at a time, each in its own Chrome ("suite:part"): their parts reuse the same sentences.
+const PARTS = { 'live-listen': ['fish', 'gemini', 'openai', 'file', 'chrome', 'rules', 'screen', 'end', 'mic'] };
+const fileOf = (name) => name.split(':')[0];
 const TIMEOUT_MS = 10 * 60 * 1000;
 const OUT = join(ROOT, 'test', 'out', 'run');
 const BANC = join(ROOT, '.profile', 'banc');
@@ -31,7 +34,7 @@ if (ATTACH) throw new Error("run-all.mjs lance lui-même le Chrome partagé : re
 mkdirSync(OUT, { recursive: true });
 
 const wanted = process.argv.slice(2);
-const suites = wanted.length ? ALL.filter((s) => wanted.includes(s)) : ALL;
+const suites = (wanted.length ? ALL.filter((s) => wanted.includes(s)) : ALL).flatMap((s) => PARTS[s]?.map((p) => `${s}:${p}`) ?? [s]);
 let nextPort = 8801;
 
 // Options valid for the whole shared Chrome.
@@ -104,7 +107,7 @@ async function runOne(name) {
   if (SHARED.has(name)) env.MOKAL_ATTACH = BANC_FILE;
   const before = env.MOKAL_ATTACH ? await targets() : null;
   const r = await new Promise((resolve) => {
-    const child = spawn(process.execPath, [join(ROOT, 'test', `${name}.mjs`)], {
+    const child = spawn(process.execPath, [join(ROOT, 'test', `${fileOf(name)}.mjs`), ...name.split(':').slice(1)], {
       cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'],
     });
     let out = '';
@@ -113,7 +116,7 @@ async function runOne(name) {
     const timer = setTimeout(() => { out += '\nDÉLAI DÉPASSÉ : suite arrêtée\n'; child.kill(); }, TIMEOUT_MS);
     child.on('close', (code) => {
       clearTimeout(timer);
-      writeFileSync(join(OUT, `${name}.log`), out);
+      writeFileSync(join(OUT, `${name.replace(':', '-')}.log`), out);
       const s = Math.round((Date.now() - t0) / 100) / 10;
       const sum = /(\d+) réussis, (\d+) en échec/.exec(out);
       const fails = out.split('\n').filter((l) => /^ÉCHEC|Error|DÉLAI DÉPASSÉ|nettoyage incomplet/.test(l)).map((l) => l.slice(0, 300));
@@ -132,7 +135,7 @@ async function runOne(name) {
 }
 
 const t0 = Date.now();
-const ordered = [...suites.filter((s) => !SOLO.has(s)), ...suites.filter((s) => SOLO.has(s))];
+const ordered = [...suites.filter((s) => !SOLO.has(fileOf(s))), ...suites.filter((s) => SOLO.has(fileOf(s)))];
 const results = [];
 let info = null;
 try {

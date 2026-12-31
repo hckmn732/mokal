@@ -34,8 +34,7 @@ try {
   // The fixed OpenAI service, its dictation and Live point at the fake server (127.0.0.1).
   await T(`await t.settings.setSettings({
     chatgpt: { baseUrl: ${J(server.url('/openai/v1'))} },
-    voice: { stt: 'openai', baseUrl: ${J(server.url('/openai/v1'))}, model: 'whisper-1' },
-    live: { provider: 'openai', baseUrl: ${J(server.url('/openai/v1'))} } }); return true;`);
+    voice: { stt: 'openai', baseUrl: ${J(server.url('/openai/v1'))}, model: 'gpt-live-transcribe' } }); return true;`);
   const pageT = await tab(b, server.url('/pages/hidden.html?services=1'));
   await sleep(800);
   const { windowId } = await T("return t.tabByUrl('hidden.html');");
@@ -54,7 +53,7 @@ try {
   // 1. Key pasted, recognized, tested, kept, shared by the uses of its service.
   const s1 = await T(`return t.connect.saveConnection('chatgpt', { key: ${J(KEY_A)}, model: 'mokal-script' });`);
   const v1 = await view();
-  check('1. Clé testée puis gardée dans le service OpenAI ; dictée et Live la trouvent', s1.ok && s1.slot === 'openai' && v1.services.some((x) => x.slot === 'openai') && v1.uses.brain === 'pret' && v1.uses.stt === 'pret' && v1.uses.live === 'pret', { s1, services: v1.services, uses: v1.uses });
+  check('1. Clé testée puis gardée dans le service OpenAI ; la dictée (et Live, qui l\'utilise) la trouve', s1.ok && s1.slot === 'openai' && v1.services.some((x) => x.slot === 'openai') && v1.uses.brain === 'pret' && v1.uses.stt === 'pret', { s1, services: v1.services, uses: v1.uses });
 
   // 2. Refused key: clear message, nothing kept.
   const before2 = (await view()).services.length;
@@ -101,7 +100,7 @@ try {
   // 7. Service removed: the uses that relied on it show "to choose".
   await T(`await t.settings.setSettings({ provider: 'chatgpt' }); return t.keys.forgetKey('openai');`);
   const v7 = await view();
-  check('7. Service retiré : cerveau, dictée et Live affichent « À choisir »', v7.uses.brain === 'a_choisir' && v7.uses.stt === 'a_choisir' && v7.uses.live === 'a_choisir', v7.uses);
+  check('7. Service retiré : cerveau et dictée affichent « À choisir »', v7.uses.brain === 'a_choisir' && v7.uses.stt === 'a_choisir', v7.uses);
 
   // 8. Shared OpenAI key: the key is the consent for the dictation too.
   await T(`await t.connect.saveConnection('chatgpt', { key: ${J(KEY_A)}, model: 'mokal-script' }); return true;`);

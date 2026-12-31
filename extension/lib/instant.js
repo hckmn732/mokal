@@ -30,6 +30,11 @@ const RULES = [
   ['top', /^((va |aller )?(tout )?en haut( de la page)?|haut de (la )?page|top of (the )?page|go to (the )?top)$/],
   ['bottom', /^((va |aller )?(tout )?en bas( de la page)?|bas de (la )?page|bottom of (the )?page|go to (the )?bottom)$/],
   ['newtab', /^((ouvre )?un nouvel onglet|nouvel onglet|(open )?a new tab|new tab)$/],
+  // The page's video (Dec 30 2026: from the old Live's gestures). A named video goes to the model.
+  ['media_pause', /^(pause|(mets|met) (en )?pause( (la|cette) (video|musique))?|(mets|met) (la|cette) (video|musique) (en|sur) pause|(arrete|stoppe) (la|cette) (video|musique)|pause (the )?(video|music))$/],
+  ['media_play', /^(lecture|play|(lance|relance|joue|demarre|reprends) (la|cette) (video|musique|lecture)|(play|resume) (the )?(video|music))$/],
+  ['media_mute', /^(coupe le son|(mets|met) en sourdine|mute( the (video|sound))?)$/],
+  ['media_unmute', /^((remets|retablis|reactive) le son|unmute( the (video|sound))?)$/],
   // Only Mokal's own, and only when named so: "erase everything" may be about the page's drawings.
   ['annotations', /^(efface|enleve|retire|supprime|clear|erase|remove) (toutes )?((les|tes|the|your|all|all the|all your) )?annotations( de mokal)?$/],
 ];
@@ -52,7 +57,8 @@ const SAID = {
 
 // Runs the command on the displayed tab of the window. Returns { ok, message, ms }
 // or { ok: false, toModel: true } when the phrase must go to the model after all.
-export async function run(cmd, { windowId, stopTask }) {
+// mode, held(tab): for the page's video (Guide, or a page held back: the model, which asks).
+export async function run(cmd, { windowId, stopTask, mode = 'guide', held = async () => true }) {
   const t0 = performance.now();
   const done = (message) => ({ ok: true, instant: true, kind: cmd.kind, message: t('worker.instantDone', { message }), ms: Math.round(performance.now() - t0) });
   if (cmd.kind === 'stop') { stopTask?.('voix'); return done(t(SAID.stop)); }
@@ -61,6 +67,10 @@ export async function run(cmd, { windowId, stopTask }) {
   if (!tab || !/^https?:/.test(tab.url ?? '')) return { ok: false, toModel: true };
   if (!(await inScope(tab))) return { ok: false, code: 'out_of_scope', message: outOfScopeMessage() };
   try {
+    if (cmd.kind.startsWith('media_')) {
+      const r = await mediaCommand(tab, cmd.kind.slice('media_'.length), { mode, held });
+      return r.ok ? done(r.message) : r;
+    }
     if (cmd.kind === 'annotations') {
       const { count } = await overlay.clearAnnotations(tab.id);
       return count ? done(t('worker.instantAnnotations', { n: count })) : { ok: false, toModel: true };
@@ -92,19 +102,11 @@ export async function run(cmd, { windowId, stopTask }) {
   return { ok: false, toModel: true };
 }
 
-// --- Live gestures (Dec 22 2026) ----------------------------------------------
-// The voice asks for one of these by name (mokal_quick): no model, 0.2 s instead of a turn of
-// the brain. Only gestures that undo themselves with the opposite one. Any doubt (several
-// videos, none, Guide, a page held back, a refusal of Chrome) goes to the brain: toModel.
-export const GESTURES = Object.freeze(['scroll_down', 'scroll_up', 'scroll_top', 'scroll_bottom', 'media_play', 'media_pause', 'media_mute', 'media_unmute']);
-const GESTURE_SAID = {
-  scroll_down: 'worker.gestureDown', scroll_up: 'worker.gestureUp', scroll_top: 'worker.gestureTop', scroll_bottom: 'worker.gestureBottom',
-  media_play: 'worker.gesturePlay', media_pause: 'worker.gesturePause', media_mute: 'worker.gestureMute', media_unmute: 'worker.gestureUnmute',
-};
-const GESTURE_ALREADY = {
-  scroll_down: 'worker.gestureAtBottom', scroll_bottom: 'worker.gestureAtBottom', scroll_up: 'worker.gestureAtTop', scroll_top: 'worker.gestureAtTop',
-  media_play: 'worker.gestureAlreadyPlaying', media_pause: 'worker.gestureAlreadyPaused', media_mute: 'worker.gestureAlreadyMuted', media_unmute: 'worker.gestureAlreadyUnmuted',
-};
+// --- The page's video (Dec 22 2026) ---------------------------------------------
+// Only what the opposite command undoes. Any doubt (several videos, none, Guide, a page held
+// back, a refusal of Chrome) goes to the brain: toModel.
+const MEDIA_SAID = { play: 'worker.gesturePlay', pause: 'worker.gesturePause', mute: 'worker.gestureMute', unmute: 'worker.gestureUnmute' };
+const MEDIA_ALREADY = { play: 'worker.gestureAlreadyPlaying', pause: 'worker.gestureAlreadyPaused', mute: 'worker.gestureAlreadyMuted', unmute: 'worker.gestureAlreadyUnmuted' };
 
 // Which video "the video" is, or null if it takes someone who understands the request.
 // The one that plays (with sound first), otherwise the only one in view, otherwise the only
@@ -119,25 +121,12 @@ export function pickMedia(all, op) {
 }
 const alreadySo = (m, op) => ({ play: m.playing, pause: !m.playing, mute: m.muted, unmute: !m.muted })[op];
 
-// windowId: the Live session's window. held(tab): true if the page is held back (sensitive).
-// Returns { ok: true, message }, { ok: false, code, message } or { ok: false, toModel: true }.
-export async function gesture(action, { windowId, mode, held }) {
+async function mediaCommand(tab, op, { mode, held }) {
   const toModel = { ok: false, toModel: true };
-  const [tab] = await chrome.tabs.query({ active: true, windowId: windowId ?? undefined }).catch(() => []);
-  if (!tab || !/^https?:/.test(tab.url ?? '')) return toModel;
-  if (!(await inScope(tab))) return { ok: false, code: 'out_of_scope', message: outOfScopeMessage() };
-  const [kind, op] = action.split('_');
-  if (kind === 'media' && mode === 'guide') return toModel;
-  if (await held(tab)) return toModel;
-  const target = pinTarget(tab);
-  const said = (already) => ({ ok: true, message: t((already ? GESTURE_ALREADY : GESTURE_SAID)[action]) });
+  if (mode === 'guide' || (await held(tab))) return toModel;
+  const said = (already) => ({ ok: true, message: t((already ? MEDIA_ALREADY : MEDIA_SAID)[op]) });
   try {
-    if (kind === 'scroll') {
-      const res = await act.scroll(target, op);
-      if (res?.ok) return said(false);
-      return res?.code === 'scroll_failed' && res.room > 4 ? said(true) : toModel;
-    }
-    if (!(await act.guard(target)).ok) return toModel; // hidden tab, human verification
+    if (!(await act.guard(pinTarget(tab))).ok) return toModel; // hidden tab, human verification
     await injectFiles({ tabId: tab.id, allFrames: true }, ['lib/page-actions.js']);
     const frames = await scopedExec({ target: { tabId: tab.id, allFrames: true }, func: () => globalThis.__mokal?.mediaFacts() ?? [] });
     const m = pickMedia(frames.flatMap((f) => (f.result ?? []).map((x) => ({ ...x, frameId: f.frameId }))), op);

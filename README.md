@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
 </p>
 
-<p align="center"><b>An agent that lives in your Chrome tab. It sees the page, talks, and acts.</b></p>
+<p align="center"><b>An agent that lives in your Chrome tab. It sees the page, listens, and acts.</b></p>
 
 <p align="center">
   <img src="docs/images/mokal-in-action.gif" alt="Mokal at work on a shop page: asked to compare two plans and order the cheaper one, it reads the page, clicks, and waits for the person to hold Confirm before placing the order; then, with the side panel closed, it answers a question from the floating bar right on the page." width="100%">
@@ -63,7 +63,7 @@ Each turn, Mokal reads the page: its visible text and a numbered list of the ele
 ## Ready before you finish
 
 <p align="center">
-  <img src="docs/images/ready-before-you-finish.gif" alt="While you type, dictate or talk in Live, Mokal already reads the page on your device. Optional: think ahead during a pause in your typing. Instant voice commands need no model. Nothing is done on the page before you send." width="100%">
+  <img src="docs/images/ready-before-you-finish.gif" alt="While you type, dictate or speak in Live, Mokal already reads the page on your device. Optional: think ahead during a pause in your typing. Instant voice commands need no model. Nothing is done on the page before you send." width="100%">
 </p>
 
 Mokal does the groundwork while you are still typing or speaking. Reading the page ahead is on by default and stays on your computer. Thinking ahead during a pause in your typing sends data early, so it is off by default: turn it on in **Settings**. Whatever is prepared, nothing happens on the page before you send.
@@ -107,8 +107,10 @@ Starting values: `extension/lib/features.js`.
 - **Works in its own tab group.** By default Mokal reads and acts only in the tabs of its "Mokal" tab group. See [Where Mokal works](#where-mokal-works).
 - **Sees the page.** Page text and numbered elements, images from a live stream of the tab, and a short "film" of what changed on screen.
 - **Annotates on top of the page.** Ask for a zone, a line, an arrow, a freehand stroke or a text: Mokal draws them on its own layer, in dashed blue with its logo, so they never mix with a site's own drawings. **Erase all** removes Mokal's and nothing else. They follow the scroll, and fade with a **Reposition** button when a chart moves underneath.
-- **Talks and listens.** Spoken replies, dictation (the text appears in the box while you speak), and short voice commands (back, scroll down, new tab…) that run without the model.
-- **Live.** A continuous voice conversation that can hand real tasks to Mokal, through OpenAI Realtime, Gemini Live or Fish Audio.
+- **Dictation.** Hold the microphone and speak: your words appear in the request box, and the request leaves when you let go. Four services to choose from: Chrome's own recognition (free, no key), OpenAI, Google and Fish Audio.
+- **Live: hands-free listening.** The microphone stays open and your words are written as you speak. After a short silence the sentence becomes a request, and Mokal keeps listening. It never talks back: answers are written. A sentence said during a task waits its turn, on screen, and you can cancel it.
+- **Instant voice commands.** "Scroll down", "back", "pause the video", "stop"… run at once, without the model.
+- **Spoken replies.** Mokal can read its answers aloud with your computer's voices, except while Live is open.
 - **Guardrails you can see.** Nine switches, all on in a new installation, plus an optional security judge. See [Safety](#safety).
 - **Remembers, if you want.** Short notes about you (kept only when you click **Keep it**), a history, and routines: save a finished task and run it again with one click.
 - **Attachments and files.** Give Mokal images, text, Office files or PDF (with Claude), and let it attach a file from one folder you chose to a page.
@@ -154,15 +156,16 @@ A setting lets Mokal work on every page instead.
 
 ## Brains and services
 
-One key per service, tested before it is saved. A key serves everywhere that service helps: the OpenAI key serves the ChatGPT brain, dictation and Live.
+One key per service, tested before it is saved. A key serves everywhere that service helps: the OpenAI key serves the ChatGPT brain and the dictation. Live uses the dictation's service.
 
 | Service | Used for |
 |---|---|
 | Claude (Anthropic) | Brain (default), judge |
-| ChatGPT (OpenAI) | Brain, dictation, Live (OpenAI Realtime), judge |
+| ChatGPT (OpenAI) | Brain, dictation and Live, judge |
 | DeepSeek | Brain, judge |
-| Google Gemini | Live (Gemini Live), judge |
-| Fish Audio | Live |
+| Google Gemini | Dictation and Live, judge |
+| Fish Audio | Dictation and Live. The key needs the `tokens:mint` and `stt:write` rights |
+| Chrome's own recognition | Dictation and Live. No key needed; the sound goes to Google |
 | Any OpenAI-compatible service | Brain, judge. Presets for Mistral, OpenRouter, Groq, xAI, Together AI and Fireworks; or **Other**: your name, address, format (OpenAI or Anthropic) and model |
 | A model on this computer | Brain, through Ollama or LM Studio. No key needed |
 
@@ -248,7 +251,7 @@ The bench (`node test/run-all.mjs`, or `node test/<suite>.mjs` for one suite) dr
 | `extension/lib/i18n/` | Every user-facing text, in `en/` and `fr/`. |
 | `extension/app/` | The panel and Settings. |
 | `extension/bar/` | The pill, the floating bar and the bubbles. |
-| `extension/offscreen/` | Tab capture, image preparation, microphone and Live audio. |
+| `extension/offscreen/` | Tab capture, image preparation, microphone and transcription. |
 | `gateway/mokal-mcp.mjs` | The MCP gateway. |
 | `tools/` | Static checks and the package build. |
 | `store/` | Store listing, privacy policy, manual check. |

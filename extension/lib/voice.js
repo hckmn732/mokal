@@ -7,7 +7,9 @@
 //    intention: "Listening" is only set on its "ecoute" message.
 //  - A take always has a visible outcome, also spoken aloud if a local
 //    voice exists: the request launched, or the error in plain words.
-//  - The transcription key only leaves the worker in the request header.
+//  - The transcription key only leaves the worker in the request header. With a service that
+//    transcribes live, the offscreen document asks here for each connection's token.
+//  - Nothing is said aloud while Live is open: its microphone would hear it.
 //  - A take resent after a restart is only processed once (its id is
 //    also the task's, which tasks.js never restarts twice).
 //  - Changing mode does not affect the take: the task runs in the mode
@@ -16,16 +18,15 @@
 //    the end of the take.
 
 import { BRAIN_NOTES } from './lines.js';
-import { getSettings, voiceRecipient, hasConsent } from './settings.js';
+import { getSettings, voiceRecipient } from './settings.js';
 import { getKey } from './keys.js';
 import { sttSlot } from './services.js';
 import * as instant from './instant.js';
 import { ensureOffscreen } from './capture.js';
 import * as tts from './tts.js';
 import { t, getLang } from './i18n.js';
-
-// Language spoken to Mokal and by Mokal: the voice setting, or the interface's when it is 'auto'.
-const speechLang = (vs) => (!vs?.lang || vs.lang === 'auto' ? getLang() : vs.lang);
+import { sttReady, openConnection, langOf } from './stt-connect.js';
+import { sttService, sttWay, fileModel, FILE_MODEL } from './stt.js';
 
 const TRANSCRIBE_DEADLINE_MS = 30000;
 const HANDLED_MAX = 50;
@@ -40,6 +41,10 @@ const listeners = new Set();
 export const setTaskStarter = (fn) => { startTask = fn; };
 let stopTask = () => {};
 export const setTaskStopper = (fn) => { stopTask = fn; };
+// { liveOpen(), mode(), held(tab) } (sw.js).
+let around = { liveOpen: () => false };
+export const setAround = (a) => { around = a; };
+export const isDictating = () => !!v.takeId;
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const getVoiceState = () => ({ ...v });
 
@@ -70,31 +75,12 @@ const META = 'voiceTakes';
 async function getMeta() { return (await chrome.storage.session.get(META))[META] ?? { takes: {}, handled: [] }; }
 async function putMeta(m) { await chrome.storage.session.set({ [META]: m }); }
 
-// --- checks before opening the microphone ------------------------------------
-async function preflight(s) {
-  const vs = s.voice;
-  const rec = voiceRecipient(s);
-  if (vs.stt === 'openai') {
-    if (!vs.baseUrl || !vs.model) {
-      return { ok: false, code: 'transcription_not_configured', message: t('voice.sttNotConfigured') };
-    }
-    const key = await getKey(sttSlot(s));
-    if (!key) return { ok: false, code: 'transcription_no_key', message: t('voice.sttNoKeySettings') };
-  }
-  if (!(await hasConsent(rec))) {
-    return { ok: false, code: 'voice_consent_required', recipient: rec, message: t('voice.consentAsk') };
-  }
-  if (vs.stt === 'openai' && !(await chrome.permissions.contains({ origins: [`${rec.origin}/*`] }))) {
-    return { ok: false, code: 'voice_consent_required', recipient: rec, message: t('voice.chromeNotAllowed', { origin: rec.origin }) };
-  }
-  return { ok: true };
-}
-
 // --- commands ----------------------------------------------------------------
 export async function startTake({ windowId, geste = 'bascule', source = 'panneau' }) {
   if (v.takeId) return { ok: false, code: 'take_in_progress', message: t('voice.takeInProgress') };
+  if (around.liveOpen()) return { ok: false, code: 'live_running', message: t('voice.micLiveOpen') };
   const s = await getSettings();
-  const pre = await preflight(s);
+  const pre = await sttReady(s, voiceRecipient(s));
   if (!pre.ok) {
     outcome(pre.message, true, s);
     return pre;
@@ -107,7 +93,7 @@ export async function startTake({ windowId, geste = 'bascule', source = 'panneau
   setV({ status: 'ouverture', geste, takeId, level: 0, heardSpeech: false, message: null, error: false, ...openText(takeId, windowId) });
   try {
     await ensureOffscreen();
-    const r = await chrome.runtime.sendMessage({ target: 'offscreen', cmd: 'mic-start', takeId, geste, stt: s.voice.stt, lang: speechLang(s.voice), uiLang: getLang() });
+    const r = await chrome.runtime.sendMessage({ target: 'offscreen', cmd: 'mic-start', takeId, geste, way: sttWay(s), provider: sttService(s).provider, lang: langOf(s.voice), uiLang: getLang() });
     if (!r?.ok) {
       // The error was already reported by the offscreen document (voice-state); we make sure it is displayed.
       if (v.takeId === takeId) end(r?.message ?? t('voice.micNotOpened'), true, s);
@@ -159,6 +145,14 @@ export function fromOffscreen(m, reply) {
     onMicState(m);
     return false;
   }
+  if (m.cmd === 'voice-open') { // a connection to the live transcription (offscreen/transcribers.js)
+    getSettings().then((s) => openConnection(s, m.use)).then(reply, (e) => reply({ ok: false, code: 'internal', message: e.message }));
+    return true;
+  }
+  if (m.cmd === 'voice-piece') { // Live, by file
+    getSettings().then((s) => transcribe(s, m)).then(reply, (e) => reply({ ok: false, code: 'internal', message: e.message }));
+    return true;
+  }
   if (m.cmd === 'voice-segment') { // phase 22 (I10)
     onSegment(m);
     reply({ ok: true });
@@ -178,18 +172,20 @@ async function onMicState(m) {
     const old = meta.takes[m.takeId];
     if (old && !meta.handled.includes(m.takeId)) setV({ takeId: m.takeId, geste: old.geste, ...openText(m.takeId, old.windowId) });
   }
-  // The outcome of an already dropped take (cancelled by Stop) is displayed anyway.
-  if (m.takeId !== v.takeId && !(m.state === 'erreur' && m.takeId === v.lastTakeId)) return;
+  // The outcome of a take already dropped (cancelled by Stop) or over is displayed anyway, and so
+  // are its last words.
+  if (m.takeId !== v.takeId && !(m.state === 'erreur' && m.takeId === v.lastTakeId) && !(m.state === 'texte' && m.takeId === textTake)) return;
   switch (m.state) {
     case 'ouverture': setV({ status: 'ouverture' }); break;
     case 'ecoute': setV({ status: 'ecoute', level: m.level ?? 0 }); break;
     case 'niveau': if (v.status === 'ecoute') setV({ level: m.level, heardSpeech: m.heard }); break;
-    case 'texte': showText(m.takeId, String(m.text ?? '').trim()); break; // Chrome's recognition
+    case 'texte': showText(m.takeId, String(m.text ?? '').trim()); break;
     case 'sans_son': setV({ status: 'sans_son', level: 0, message: m.message, error: true }); break;
-    case 'envoi': setV({ status: 'transcription', level: 0, takeId: null, message: null, error: false }); break;
+    case 'envoi': setV({ status: 'transcription', level: 0, takeId: null, lastTakeId: m.takeId, message: null, error: false }); break;
     case 'erreur': {
       segments.delete(m.takeId);
-      setV(closeText(m.takeId));
+      // What was heard before the failure is not lost: it can be put back in the box.
+      setV({ ...closeText(m.takeId), ...(m.kept ? { pending: { text: m.kept, code: m.code, recipient: null } } : {}) });
       const meta = await getMeta();
       delete meta.takes[m.takeId];
       await putMeta(meta);
@@ -285,7 +281,7 @@ async function handleTake(m) {
   // Phase 22 (I8): short sentence recognized in full → instant command, no model.
   const ins = instant.match(text);
   if (ins) {
-    const ir = await instant.run(ins, { windowId: info.windowId, stopTask });
+    const ir = await instant.run(ins, { windowId: info.windowId, stopTask, mode: around.mode?.(), held: around.held });
     if (!ir.toModel) {
       await markHandled(m.takeId);
       setV({ message: t('voice.heardMessage', { text, message: String(ir.message) }), error: !ir.ok, pending: null, instant: ir.ok ? { kind: ir.kind, ms: ir.ms } : null, ...closeText(m.takeId) });
@@ -314,7 +310,7 @@ async function markHandled(takeId) {
 
 export const clearPending = () => setV({ pending: null });
 
-// --- transcription by an OpenAI-compatible provider -----------------------
+// --- transcription of a sound file, OpenAI format ----------------------------
 // Text keys (the text itself is resolved when used: the language may change).
 const HTTP_ERRORS = {
   401: 'voice.errKeyRefused',
@@ -326,14 +322,20 @@ const HTTP_ERRORS = {
 
 export async function transcribe(s, m) {
   const vs = s.voice;
+  const model = fileModel(s);
+  if (!model) return { ok: false, code: 'transcription_no_file', message: t('voice.sttNoFile') };
   const key = await getKey(sttSlot(s));
   if (!key) return { ok: false, code: 'transcription_no_key', message: t('voice.sttNoKey') };
   const bytes = Uint8Array.from(atob(m.audio), (c) => c.charCodeAt(0));
   const form = new FormData();
-  form.append('file', new Blob([bytes], { type: m.mime }), 'voix.webm');
-  form.append('model', vs.model);
-  form.append('language', speechLang(vs).split('-')[0]);
-  form.append('response_format', 'json');
+  form.append('file', new Blob([bytes], { type: m.mime }), `voix.${/wav/.test(m.mime) ? 'wav' : 'webm'}`);
+  form.append('model', model);
+  const lang = langOf(vs).split('-')[0];
+  if (model === FILE_MODEL) form.append('languages[]', lang);
+  else {
+    form.append('language', lang);
+    form.append('response_format', 'json');
+  }
   let res;
   try {
     res = await fetch(`${vs.baseUrl}/audio/transcriptions`, {
@@ -364,14 +366,14 @@ let noVoiceSaidFor = null;
 async function say(text, s, force = false, taskId = null) {
   const mine = round;
   const vs = s.voice;
-  if (vs.reply === 'jamais' && !force) return;
-  const voice = await tts.pickVoice({ ...vs, lang: speechLang(vs) });
-  if (mine !== round) return;
+  if (around.liveOpen() || (vs.reply === 'jamais' && !force)) return;
+  const voice = await tts.pickVoice({ ...vs, lang: langOf(vs) });
+  if (mine !== round || around.liveOpen()) return;
   if (!voice) {
     // Once per task (or per take outcome): we say it on screen.
     if (noVoiceSaidFor !== (taskId ?? text)) {
       noVoiceSaidFor = taskId ?? text;
-      setV({ noVoice: t('voice.noLocalVoice', { lang: speechLang(vs) }) });
+      setV({ noVoice: t('voice.noLocalVoice', { lang: langOf(vs) }) });
     }
     return;
   }
@@ -384,6 +386,7 @@ async function say(text, s, force = false, taskId = null) {
 export async function speakNow(text) {
   const said = String(text ?? '').trim();
   if (!said) return { ok: false, code: 'nothing_to_say', message: t('voice.nothingToSay') };
+  if (around.liveOpen()) return { ok: false, code: 'live_running', message: t('voice.liveNoSpeech') };
   const s = await getSettings();
   await say(said.slice(0, 1000), s, true);
   return v.noVoice ? { ok: false, code: 'no_voice', message: v.noVoice } : { ok: true };
@@ -398,7 +401,7 @@ export async function onTaskState(state) {
   const mine = round;
   const s = await getSettings();
   const policy = s.voice.reply;
-  // In Live, the realtime model speaks: local speech synthesis stays quiet.
+  // A request spoken in Live is answered in writing, even if Live was closed since.
   const wants = mine === round && task.id !== mutedTask && task.source !== 'live' && (policy === 'toujours' || (policy === 'voix' && task.source === 'voix'));
   const lines = task.steps.filter((x) => x.kind === 'line' && x.endedAt);
   const fresh = lines.slice(seen.steps);

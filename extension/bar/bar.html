@@ -22,7 +22,7 @@
       <button id="mic" type="button" class="ib" data-i18n-title="panel.barMic" title="Dictate (the request leaves when you are done)" data-i18n-aria-label="panel.barMic" aria-label="Dictate (the request leaves when you are done)">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
       </button>
-      <button id="live" type="button" class="ib live" data-i18n-title="panel.barLive" title="Live: continuous voice conversation" data-i18n-aria-label="panel.barLive" aria-label="Live: continuous voice conversation">
+      <button id="live" type="button" class="ib live" data-i18n-title="panel.barLive" title="Live: Mokal keeps listening, each sentence becomes a request" data-i18n-aria-label="panel.barLive" aria-label="Live: Mokal keeps listening, each sentence becomes a request">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 8h1.5M5 5v6M8 2.5v11M11 5v6M14 8h-1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
       <button id="stop" type="button" class="send stop" hidden data-i18n-title="panel.barStop" title="Stop" data-i18n-aria-label="panel.barStop" aria-label="Stop"></button>
@@ -31,6 +31,8 @@
       </button>
       <button id="quit" type="button" class="quit" data-i18n-title="page.barClose" title="Close Mokal (comes back with Alt+T or the panel)" data-i18n-aria-label="page.barClose" aria-label="Close Mokal (comes back with Alt+T or the panel)"></button>
     </form>
+    <p id="heard" class="heard" hidden></p>
+    <ul id="live-waiting" class="waiting-list" data-i18n-aria-label="panel.liveWaiting" aria-label="Requests waiting" hidden></ul>
     <p id="err" class="err" role="status" hidden></p>
     <p id="meta" class="meta" data-i18n="panel.barMeta">Enter to send · Shift+Enter for a new line</p>
   </div>

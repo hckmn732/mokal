@@ -26,7 +26,7 @@ export const BANC_BUILD = join(ROOT, '.profile', 'build', 'banc');
 const SHARED = !!process.env.MOKAL_ATTACH;
 export const BUILD = SHARED ? BANC_BUILD : join(ROOT, '.profile', 'build', 'extension');
 
-export function buildTestExtension({ hosts = ['<all_urls>'], name = 'extension', guards = true, lang = 'fr' } = {}) {
+export function buildTestExtension({ hosts = ['<all_urls>'], name = 'extension', guards = true, lang = 'fr', mic = false } = {}) {
   const out = SHARED ? BANC_BUILD : join(ROOT, '.profile', 'build', name);
   rmSync(out, { recursive: true, force: true });
   cpSync(join(ROOT, 'extension'), out, { recursive: true });
@@ -44,6 +44,12 @@ export function buildTestExtension({ hosts = ['<all_urls>'], name = 'extension',
   if (!hosts.includes('<all_urls>')) mf.optional_host_permissions = ['http://*/*', 'https://*/*'];
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(mf, null, 2));
   copyFileSync(join(ROOT, 'test', 'test-hooks.js'), join(out, 'test-hooks.js'));
+  // mic: a microphone driven by the test (offscreen-hooks.js), instead of Chrome's file-fed one.
+  if (mic) {
+    copyFileSync(join(ROOT, 'test', 'offscreen-hooks.js'), join(out, 'offscreen', 'offscreen-hooks.js'));
+    const page = join(out, 'offscreen', 'offscreen.html');
+    writeFileSync(page, readFileSync(page, 'utf8').replace('<script src="offscreen.js"', '<script src="offscreen-hooks.js"></script>\n<script src="offscreen.js"'));
+  }
   writeFileSync(join(out, 'sw.js'), `${readFileSync(join(out, 'sw.js'), 'utf8')}\nimport './test-hooks.js';\n`);
   return out;
 }

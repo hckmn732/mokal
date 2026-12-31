@@ -28,7 +28,7 @@ export default {
   'task.stopShortcut': 'Stopped by the stop shortcut.',
   'task.stopDebuggerBar': 'Stopped by "Cancel" on the debugger bar.',
   'task.stopPill': 'Stopped by the Stop button of the pill (page).',
-  'task.stopLive': 'Stopped at the request of the Live session.',
+  'task.stopLive': 'Stopped: you said so in Live.',
   'task.stopMcp': 'Stopped at the request of the MCP client.',
   'task.stopDriveRevoked': 'Stopped: you withdrew your consent for Drive.',
   'task.stopTabClosed': 'The task\'s page was closed: task stopped.',

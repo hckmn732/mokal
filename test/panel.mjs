@@ -165,7 +165,7 @@ try {
   check('8. Fournisseur en panne : carte avec Reprendre et Changer de service ; Reprendre → la tâche va au bout', card8 && /indisponible/i.test(card8.title) && end8?.status === 'terminee', { card8, status: end8?.status });
 
   // 9. First launch.
-  await T(`await t.settings.setSettings({ welcomed: false, live: { fish: { baseUrl: ${J(server.url('/fish/v1'))} } } }); await t.keys.forgetKey('anthropic'); return 1;`);
+  await T(`await t.settings.setSettings({ welcomed: false, voice: { fish: { baseUrl: ${J(server.url('/fish/v1'))} } } }); await t.keys.forgetKey('anthropic'); return 1;`);
   const ft = await tab(b, `chrome-extension://${ctx.id}/app/app.html`);
   const fs = await b.attach(ft.targetId);
   const F = (expr) => fs.evaluate(`(async () => { const $ = (id) => document.getElementById(id); ${expr} })()`);
@@ -194,7 +194,7 @@ try {
   await typeKey('fishtest-0123456789abcdef');
   await waitFor(() => F(`return !$('ob-service').hidden;`));
   await F(`const s = $('ob-service'); s.value = 'fish'; s.dispatchEvent(new Event('change')); $('ob-key-save').click(); return 1;`);
-  const fish9 = await waitFor(() => F(`const d = $('ob-detected').textContent; return /voix/.test(d) && /cerveau/.test(d) && !document.querySelector('.ob-step[data-step="1"]').hidden && d;`));
+  const fish9 = await waitFor(() => F(`const d = $('ob-detected').textContent; return /dictée/.test(d) && /cerveau/.test(d) && !document.querySelector('.ob-step[data-step="1"]').hidden && d;`));
   await T(`await t.settings.setSettings({ welcomed: true }); await t.keys.saveKey('anthropic', ${J(TEST_KEYS.anthropic)}); return t.tasks.setMode('drive');`);
   await b.send('Target.closeTarget', { targetId: ft.targetId });
   check('9. Premier lancement : clé refusée, puis acceptée, puis Guide choisi et appliqué ; clé Fish seule → message voix', refused9 && step2 && step3 && mode9 === 'guide' && key9 !== 'absente' && fish9, { refused9, step2, step3, mode9, key9, fish9 });

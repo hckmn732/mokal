@@ -8,12 +8,15 @@
 //    error stated (microphone denied, no sound, nothing heard, cancelled).
 //  - The audio stays here until the worker has acknowledged it: if it
 //    restarts in the meantime, the take is resent to it (it only processes it once).
-//  - This document sees no key: transcription by a provider happens
-//    in the worker. The browser's recognition, however, runs here.
+//  - This document sees no key: a recording is transcribed by the worker. The browser's
+//    recognition runs here, and so does the connection to a service that transcribes while you
+//    speak (transcribers.js), with a token from the worker.
 //  - Texts: in the language the worker sent with the take (offscreen.js calls setLang).
 //    `t` is a take everywhere in this file, so the i18n function is imported as `tr`.
 
 import { t as tr } from '../lib/i18n.js';
+import { openTranscriber } from './transcribers.js';
+import { resampler } from './pcm.js';
 
 const LIMITS = {
   maxMs: 60000, // maximum length of a take
@@ -49,10 +52,11 @@ const MIC_ERRORS = {
   NotReadableError: ['mic_busy', 'voice.micBusy'],
 };
 
-export async function micStart({ takeId, geste, stt, lang }) {
+// way: 'navigateur', 'fichier' or 'direct' (lib/stt.js sttWay); provider: the service, when direct.
+export async function micStart({ takeId, geste, way, provider, lang }) {
   if (take) return fail('take_in_progress', tr('voice.takeInProgress'));
   const t = {
-    id: takeId, geste, stt, lang, L: { ...LIMITS },
+    id: takeId, geste, way, lang, L: { ...LIMITS },
     t0: performance.now(), frames: 0, lastFrameAt: 0, speechMs: 0, lastSpeechAt: 0, heard: false,
     level: 0, lastLevelAt: 0, chunks: [], state: 'ouverture', ended: false, texts: [], recoError: null,
   };
@@ -79,7 +83,8 @@ export async function micStart({ takeId, geste, stt, lang }) {
   t.probe = t.track.clone();
   t.track.addEventListener('ended', () => finish(t, 'mic_cut'));
 
-  if (stt === 'navigateur') startRecognition(t);
+  if (way === 'navigateur') startRecognition(t);
+  else if (way === 'direct') startDirect(t, provider);
   else {
     t.rec = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
     t.rec.ondataavailable = (e) => { if (e.data.size) t.chunks.push(e.data); };
@@ -114,6 +119,7 @@ function onFrame(t, data) {
   const n = data.numberOfFrames;
   const buf = new Float32Array(n);
   try { data.copyTo(buf, { planeIndex: 0, format: 'f32-planar' }); } catch { return; }
+  t.direct?.push(buf, data.sampleRate);
   let sum = 0;
   for (let i = 0; i < n; i++) sum += buf[i] * buf[i];
   const rms = Math.sqrt(sum / n);
@@ -181,7 +187,7 @@ async function finish(t, why) {
     ? new Promise((r) => { t.rec.onstop = r; t.rec.stop(); })
     : Promise.resolve();
   await stopped;
-  const words = t.stt === 'navigateur' ? await stopRecognition(t) : null;
+  const words = t.way === 'navigateur' ? await stopRecognition(t) : null;
   const tail = t.seg ? await stopSegment(t.seg) : null;
   await Promise.all(t.segSends ?? []); // the chunks are sent before the whole take
   t.stream?.getTracks().forEach((x) => x.stop());
@@ -191,10 +197,13 @@ async function finish(t, why) {
   const durationMs = Math.round(performance.now() - t.t0);
   if (ENDINGS[why]) {
     const [code, key] = ENDINGS[why];
+    t.direct?.close();
     return report(t, 'erreur', { code, message: tr(key), durationMs });
   }
   // End requested (release, second press) or microphone cut: without speech, nothing is sent.
   if (!t.heard) {
+    t.direct?.close();
+    if (t.down) return report(t, 'erreur', { ...t.down, durationMs });
     const [code, message] = why === 'mic_cut'
       ? ['mic_cut', tr('voice.micCutBefore')]
       : [ENDINGS.nothing_heard[0], tr(ENDINGS.nothing_heard[1])];
@@ -202,7 +211,12 @@ async function finish(t, why) {
   }
   const note = why === 'mic_cut' ? tr('voice.micCutDuring') : null;
   let payload;
-  if (t.stt === 'navigateur') {
+  if (t.direct) {
+    report(t, 'envoi', { durationMs });
+    const r = await t.direct.finish();
+    if (!r.ok) return report(t, 'erreur', { code: r.code, message: r.message, kept: r.kept, durationMs });
+    payload = { takeId: t.id, text: r.text, durationMs, endedBy: why, note };
+  } else if (t.way === 'navigateur') {
     if (words.error) return report(t, 'erreur', { ...words.error, durationMs });
     payload = { takeId: t.id, text: words.text, durationMs, endedBy: why, note };
   } else {
@@ -212,9 +226,26 @@ async function finish(t, why) {
     const tailSpeech = (t.segSpeechMs ?? 0) >= t.L.minSpeechMs;
     if (t.segCount && tail) Object.assign(payload, { segCount: t.segCount, ...(tailSpeech ? { tail: await toBase64(tail) } : { tailSilent: true }) });
   }
-  report(t, 'envoi', { durationMs });
+  if (!t.direct) report(t, 'envoi', { durationMs });
   unacked.set(t.id, payload);
   deliver(t.id, 0);
+}
+
+// A service that transcribes while you speak: one connection, one sentence.
+function startDirect(t, provider) {
+  const T = openTranscriber({
+    provider, ask: () => toWorker({ cmd: 'voice-open', use: 'micro' }),
+    onWords: (text) => { if (text) report(t, 'texte', { text }); },
+    // Out of reach while you speak: the take ends now, with what was heard, and the reason.
+    onDown: (r) => { t.down = r; finish(t, 'envoi'); },
+  });
+  const sentence = T.begin();
+  const toRate = resampler(T.rate);
+  t.direct = {
+    push: (samples, rate) => sentence.push(toRate(samples, rate)),
+    finish: async () => { const r = await sentence.finish(); T.close(); return r; },
+    close: () => T.close(),
+  };
 }
 
 function startSegment(t) {
@@ -278,7 +309,7 @@ export const micStatus = () => ({ ok: true, priseEnCours: take?.id ?? null, enAt
 // of the microphone continues in parallel: it is what tells whether sound is really arriving.
 
 // Text keys.
-const RECO_ERRORS = {
+export const RECO_ERRORS = {
   'not-allowed': 'voice.recoNotAllowed',
   'service-not-allowed': 'voice.recoNotAllowed',
   network: 'voice.recoNetwork',

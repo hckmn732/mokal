@@ -96,11 +96,12 @@ export class WsConnection {
       if (op === 0x9) { this.#frame(0xa, payload); continue; } // ping → pong
       if (op === 0xa) continue;
       if (op === 0x1 || op === 0x2 || op === 0x0) {
+        if (op) this.binary = op === 0x2;
         this.parts.push(payload);
         if (fin) {
           const msg = Buffer.concat(this.parts);
           this.parts = [];
-          this.onmessage(msg.toString('utf8'));
+          this.onmessage(msg.toString('utf8'), this.binary ? msg : null);
         }
       }
     }

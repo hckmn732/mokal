@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { brainSlot, sttSlot, liveSlot, slotForAddress, customSlot, isSlot } = await import('../../extension/lib/services.js');
+const { brainSlot, sttSlot, slotForAddress, customSlot, isSlot } = await import('../../extension/lib/services.js');
 
 const s = {
   provider: 'chatgpt',
@@ -10,14 +10,12 @@ const s = {
   chatgpt: { baseUrl: 'https://api.openai.com/v1' },
   deepseek: { baseUrl: 'https://api.deepseek.com' },
   openai: { baseUrl: 'http://127.0.0.1:11434/v1' },
-  voice: { stt: 'openai', baseUrl: 'https://api.openai.com/v1' },
-  live: { provider: 'openai', baseUrl: 'https://api.openai.com/v1', gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta' }, fish: { baseUrl: 'https://api.fish.audio/v1' } },
+  voice: { stt: 'openai', baseUrl: 'https://api.openai.com/v1', gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta' }, fish: { baseUrl: 'https://api.fish.audio/v1' } },
 };
 
-test('la clé OpenAI sert le cerveau ChatGPT, la dictée et Live chez OpenAI', () => {
+test('la clé OpenAI sert le cerveau ChatGPT et la dictée (le micro et Live) chez OpenAI', () => {
   assert.equal(brainSlot(s), 'openai');
   assert.equal(sttSlot(s), 'openai');
-  assert.equal(liveSlot(s), 'openai');
 });
 
 test('une autre adresse a sa propre clé, jamais celle d\'OpenAI', () => {
@@ -32,7 +30,8 @@ test('services fixes, reconnaissance navigateur et Démo', () => {
   assert.equal(brainSlot({ ...s, provider: 'anthropic' }), 'anthropic');
   assert.equal(brainSlot({ ...s, provider: 'deepseek' }), 'deepseek');
   assert.equal(brainSlot({ ...s, provider: 'demo' }), null);
-  assert.equal(liveSlot({ ...s, live: { ...s.live, provider: 'gemini' } }), 'gemini');
+  assert.equal(sttSlot({ ...s, voice: { ...s.voice, stt: 'gemini' } }), 'gemini');
+  assert.equal(sttSlot({ ...s, voice: { ...s.voice, stt: 'fish' } }), 'fish');
   assert.equal(sttSlot({ ...s, voice: { stt: 'navigateur' } }), null);
 });
 

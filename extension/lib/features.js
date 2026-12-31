@@ -22,7 +22,7 @@ export const GUARDS = Object.freeze({
   sitesSensibles: true,
   // Black out secret fields on images sent to the brain.
   noircirSecrets: true,
-  // Consent before the first send to a provider (brain, transcription, Live).
+  // Consent before the first send to a provider (brain, dictation).
   accordsEnvoi: true,
   // Consent before the first use of Drive mode (real clicks and real keys).
   accordDrive: true,

@@ -198,7 +198,7 @@
             <button id="mic" class="round-btn mic" type="button" aria-pressed="false" aria-label="Talk: hold this button or Space" title="Hold to talk (or hold Space). A short click opens the mic, a second one sends." data-i18n-aria-label="panel.micLabel" data-i18n-title="panel.micTitle">
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
             </button>
-            <button id="live" class="round-btn" type="button" aria-pressed="false" aria-label="Live: continuous voice conversation" title="Continuous voice conversation (OpenAI Realtime). Stop or Esc twice to end." data-i18n-aria-label="panel.liveLabel" data-i18n-title="panel.liveTitle">
+            <button id="live" class="round-btn" type="button" aria-pressed="false" aria-label="Live: Mokal keeps listening" title="Mokal keeps listening: each sentence becomes a request, answered in writing. Stop or Esc twice to end." data-i18n-aria-label="panel.liveLabel" data-i18n-title="panel.liveTitle">
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 8h1.5M5 5v6M8 2.5v11M11 5v6M14 8h-1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             </button>
             <button id="stop" type="button" class="stop" disabled title="Stop" aria-label="Stop">
@@ -213,9 +213,9 @@
           <div id="voice-line" class="voice-line" role="status" aria-live="polite" hidden>
             <span id="voice-msg"></span>
             <button id="pending-use" type="button" class="linklike" data-i18n="panel.pendingUse" hidden>Use the request I heard</button>
-            <button id="live-ask" type="button" class="linklike" hidden></button>
             <button id="live-journal" type="button" class="linklike" data-i18n="panel.liveJournalCopy" hidden>Copy the Live journal</button>
           </div>
+          <ul id="live-waiting" class="waiting-list" aria-label="Requests waiting" data-i18n-aria-label="panel.liveWaiting" hidden></ul>
           <p id="attach-msg" class="attach-msg" role="status" aria-live="polite" hidden></p>
           <span id="voice-hint" class="sr-only" aria-live="polite" data-i18n="panel.holdSpace">Hold Space to talk</span>
         </form>

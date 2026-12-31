@@ -19,7 +19,7 @@ export function firstObservation(result, lo, continuous) {
     : { message: result.message, payload: lo.payload, ...same };
 }
 
-export async function buildOpening({ conv, request, mode, target, observation, before = null, routine = null, ultra = false }) {
+export async function buildOpening({ conv, request, mode, target, observation, before = null, routine = null, ultra = false, openMic = false }) {
   // Ongoing conversation: the earlier requests (up to "Nouvelle discussion") are sent again as
   // is, at the start: the brain keeps what it saw and did, and this prefix is read from cache.
   const prior = await loadThread(conv);
@@ -29,7 +29,7 @@ export async function buildOpening({ conv, request, mode, target, observation, b
   // This tab was opened from another one that has its own chat: the brain is told so, and asks for
   // the summary only when the request refers to it.
   const link = before ? `\n${t('prompt.beforeOffer', { count: before.items.length })}` : '';
-  const opening = { role: 'user', parts: [{ text: intro + firstMessage({ request, mode, target, observation, routine }) + link }] };
+  const opening = { role: 'user', parts: [{ text: intro + firstMessage({ request, mode, target, observation, routine, openMic }) + link }] };
   const convo = [...prior.messages, giveParts(opening, prior.messages, partsFor({ mode, obs: observation?.obs }))];
   const system = systemPrompt(undefined, { ultra }) + notesBlock(await getNotes()); // fixed for the whole task (cache); lot 6: your notes
   return { convo, system, priorRequests: prior.requests ?? [] };

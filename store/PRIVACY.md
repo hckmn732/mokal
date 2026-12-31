@@ -1,13 +1,13 @@
 # Mokal: privacy policy
 
-*Version of December 20, 2026, for Mokal 0.1.0.*
+*Version of December 30, 2026, for Mokal 0.1.0.*
 
 Mokal is a browser extension that reads the open page and acts in it, at your request. This page says exactly what Mokal reads, what it sends, to whom, and what it keeps.
 
 ## In short
 
 - **Mokal has no server.** It sends nothing to its author: no statistics, no usage data, no error reports.
-- **What you send goes only to the services you chose**, with your own keys: your model provider, your transcription service, your voice service.
+- **What you send goes only to the services you chose**, with your own keys: your model provider, your transcription service.
 - **A file Mokal attaches to a page goes to that page's site**, not to the model provider. The model sees only the names, sizes and dates of the files it looks for.
 - **Model lists.** When you add a key or open the model picker, Mokal asks that service for its list of models. Only your key is sent, and only to that service.
 - **A key goes only to the service it belongs to.** A key saved for a custom address is tied to that address.
@@ -58,8 +58,7 @@ The microphone opens only when you ask: the microphone button, the shortcut, or 
 | Mokal attaches a file to a page | That file only | The page's site, as if you had picked it yourself |
 | You dictate | The recording of your request | The transcription service you chose, or your browser's recognition (at Google for Chrome) if you chose it |
 | "Listen to the tab's sound" is on | The task tab's sound, transcribed | The transcription service you chose |
-| You start Live | Your voice, continuously, while the session is open (it stops after the silence delay, 1 minute by default); the requests passed to Mokal and their results; what Mokal reads from the page when the voice asks (title, site, a few lines, never field values) | The voice service you chose in Settings › Voice: OpenAI (Realtime), Google (Gemini Live Duplex) or Fish Audio |
-| Live with Gemini and "vision" on | A JPEG image of the displayed tab, at most one per second, secret fields blacked out; nothing on a hidden tab, a sensitive page or a listed site (enforced even with guardrails off); if "search" is on, Gemini may also search Google | Google |
+| You start Live | Your voice, while the session is open. OpenAI and Google receive it only while you speak; Fish Audio and Chrome's recognition receive it continuously. Live stops by itself after a silence (1 minute by default). Each sentence heard then becomes a request, sent to your model provider like a typed one | The transcription service you chose in Settings › Voice: OpenAI, Google or Fish Audio, or your browser's recognition (at Google for Chrome) |
 | You turned on MCP | The results your MCP client asks for (status, page reading, task outcomes) | The MCP gateway running on **your computer** (127.0.0.1), which hands them to the MCP client you configured |
 
 Each service processes this data under its own policy. Mokal sends it to no one else.

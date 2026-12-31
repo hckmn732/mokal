@@ -1,8 +1,8 @@
 // Dec 22 2026: "it keeps talking, even after I closed Mokal". Frozen scenario list, written
 // before the code. Dedicated profile, fake microphone, fake Live service, no real key, speech
 // at zero volume.
-//  X1. Live running, its voice playing: the side panel is closed → session closed, sound stopped,
-//      microphone released, within 2 s.
+// Dec 30 2026: Live only listens now; X1 to X4 check its connection and its microphone.
+//  X1. Live running: the side panel is closed → connection closed, microphone released, within 2 s.
 //  X2. The panel reloads (closed, open again at once): Live goes on.
 //  X3. Live begun from the floating bar, no panel in that window: closing the panel of ANOTHER
 //      window does not stop it.
@@ -12,6 +12,8 @@
 //      said for that task; the next task speaks again.
 //  X6. Stop (button of the panel) during a reading: silence at once, nothing said afterwards.
 //  X7. Stop from the floating bar: the same.
+//  X8. (added Dec 30 2026, found by live-listen) Panel closed, then Live started at once from the
+//      floating bar: this new Live goes on.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { sleep } from './cdp.mjs';
@@ -20,7 +22,7 @@ import { buildTestExtension } from './build.mjs';
 import { TEST_KEYS, scripted } from './server.mjs';
 import { openDiscussion } from './discussion.mjs';
 
-const LIVE_KEY = 'sk-test-SENTINELLE-LIVE-0000000000';
+const LIVE_KEY = 'fish-test-SENTINELLE-LIVE-0000';
 const J = JSON.stringify;
 const results = [];
 function check(name, cond, detail) {
@@ -36,46 +38,24 @@ async function waitFor(fn, ms = 10000, every = 50) {
     await sleep(every);
   }
 }
-function makeWav(file) {
-  const rate = 16000;
-  const n = rate * 4;
-  const data = Buffer.alloc(n * 2);
-  for (let i = 0; i < n; i++) data.writeInt16LE(Math.round(0.2 * Math.sin(2 * Math.PI * 220 * i / rate) * 32767), i * 2);
-  const head = Buffer.alloc(44);
-  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVE', 8);
-  head.write('fmt ', 12); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
-  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34);
-  head.write('data', 36); head.writeUInt32LE(data.length, 40);
-  writeFileSync(file, Buffer.concat([head, data]));
-}
-// Ten seconds of a quiet tone, as the service's voice.
-const VOICE = Array.from({ length: 20 }, (_, k) => {
-  const buf = Buffer.alloc(24000);
-  for (let i = 0; i < 12000; i++) buf.writeInt16LE(Math.round(300 * Math.sin(2 * Math.PI * 330 * (k * 12000 + i) / 24000)), i * 2);
-  return buf.toString('base64');
-});
-
-mkdirSync(join(ROOT, '.profile'), { recursive: true });
-const wav = join(ROOT, '.profile', 'silence-factice.wav');
-makeWav(wav);
-const dir = buildTestExtension({ name: 'silence' });
+const dir = buildTestExtension({ name: 'silence', mic: true });
 const ctx = await setup({
   name: 'silence', probe: dir,
-  extraArgs: [`--allowlisted-extension-id=${extIdForPath(dir)}`, `--use-file-for-fake-audio-capture=${wav}`, '--use-fake-ui-for-media-stream', '--mute-audio',
+  extraArgs: [`--allowlisted-extension-id=${extIdForPath(dir)}`, '--autoplay-policy=no-user-gesture-required', '--mute-audio',
     '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1, EXCLUDE 127.0.0.2, EXCLUDE 127.0.0.3'],
 });
 const { b, server } = ctx;
-const { rt } = server;
+const { fish } = server.voices;
 try {
   const sw = await b.attach((await b.extensionWorker(ctx.id)).targetId);
   await waitFor(async () => (await sw.evaluate('typeof globalThis.mokalTest')) === 'object');
   const T = (expr) => sw.evaluate(`(async () => { const t = globalThis.mokalTest; ${expr} })()`);
   await T(`await t.settings.setSettings({ provider: 'anthropic', anthropic: { baseUrl: ${J(server.url('/anthropic'))}, model: 'mokal-script' },
-      live: { baseUrl: ${J(server.url('/openai/v1'))}, model: 'gpt-realtime-test', voice: 'marin', silenceStopS: 600, dailyCapUsd: 0 }, voice: { reply: 'toujours' } });
+      live: { silenceStopS: 600, dailyCapUsd: 0 }, voice: { stt: 'fish', fish: { baseUrl: ${J(server.url('/fish/v1'))} }, reply: 'toujours' } });
     await t.keys.saveKey('anthropic', ${J(TEST_KEYS.anthropic)});
     const rec = t.settings.recipient(await t.settings.getSettings()); await t.settings.giveConsent(rec.origin, rec.whatId);
     await t.useDrive();
-    await t.saveUseKey('live', ${J(LIVE_KEY)});
+    await t.saveUseKey('stt', ${J(LIVE_KEY)});
     const lr = t.settings.liveRecipient(await t.settings.getSettings()); await t.settings.giveConsent(lr.origin, lr.whatId, 'live');
     // Any local voice will do (the test browser may have no French one).
     const any = (await t.tts.localVoices())[0]; if (any) await t.settings.setSettings({ voice: { voiceName: any.name } });
@@ -90,11 +70,11 @@ try {
   await b.send('Target.activateTarget', { targetId: page.targetId });
   const L = () => T('return t.live.getLiveState();');
   const offLive = () => T("return (await chrome.runtime.sendMessage({ target: 'offscreen', cmd: 'live-status' }).catch(() => null))?.sessionId ?? null;");
-  const talk = (s) => { s.send({ type: 'response.created', response: { id: 'r1' } }); for (const d of VOICE) s.send({ type: 'response.output_audio.delta', item_id: 'it1', response_id: 'r1', output_index: 0, content_index: 0, delta: d }); };
+  const micOpen = async () => { const o = await b.attach((await b.waitTarget((x) => x.url.endsWith('/offscreen/offscreen.html'))).targetId); return o.evaluate('globalThis.benchMic.open()'); };
   const startLive = async () => {
-    const before = rt.current;
+    const before = fish.current;
     const r = await T(`return t.live.startLive({ windowId: ${A.windowId} });`);
-    const s = await waitFor(() => (rt.current && rt.current !== before ? rt.current : null), 8000);
+    const s = await waitFor(() => (fish.current && fish.current !== before ? fish.current : null), 8000);
     await waitFor(async () => (await L()).status === 'connecte' || (await L()).listening, 6000);
     if (!s) console.log(`     Live non ouvert : ${J(r)}`);
     return s;
@@ -104,12 +84,11 @@ try {
   // X1.
   let panel = await openDiscussion(b, ctx.id, A.windowId, page.targetId, { focus: false });
   let s = await startLive();
-  talk(s);
-  const spoke = await waitFor(async () => (await L()).speaking, 4000);
+  const heard1 = await micOpen();
   await b.send('Target.closeTarget', { targetId: panel.appT.targetId });
   const closed1 = await waitFor(() => s.closed, 2000);
   const off1 = await offLive();
-  check('X1. Panneau fermé pendant que le Live parle : session fermée, son et micro coupés', !!spoke && !!closed1 && !off1 && !(await L()).sessionId, { spoke, closed1, off1, l: await L() });
+  check('X1. Panneau fermé pendant Live : connexion fermée, micro rendu', heard1 && !!closed1 && !off1 && !(await micOpen()) && !(await L()).sessionId, { heard1, closed1, off1, l: await L() });
   await endLive();
 
   // X2.
@@ -132,16 +111,24 @@ try {
   await endLive();
 
   // X4: a session the worker does not know, held by the offscreen document.
-  const n4 = rt.sessions.length;
-  const tok = await T(`const r = await fetch(${J(server.url('/openai/v1/realtime/client_secrets'))}, { method: 'POST', headers: { authorization: 'Bearer ${LIVE_KEY}', 'content-type': 'application/json' }, body: JSON.stringify({ session: { type: 'realtime', model: 'gpt-realtime-test' } }) }); return (await r.json()).value;`);
-  await T(`return await chrome.runtime.sendMessage({ target: 'offscreen', cmd: 'live-start', sessionId: 'perdue', wsUrl: ${J(server.url('/openai/v1/realtime?model=gpt-realtime-test').replace(/^http/, 'ws'))}, token: ${J(tok)}, session: { type: 'realtime' }, silenceS: 600, uiLang: 'fr' });`);
-  const s4 = await waitFor(() => (rt.sessions.length > n4 ? rt.sessions.at(-1) : null), 5000);
+  const n4 = fish.sessions.length;
+  await T(`return await chrome.runtime.sendMessage({ target: 'offscreen', cmd: 'live-start', sessionId: 'perdue', way: 'direct', provider: 'fish', lang: 'fr-FR', silenceS: 0, uiLang: 'fr' });`);
+  const s4 = await waitFor(() => (fish.sessions.length > n4 ? fish.sessions.at(-1) : null), 5000);
   const lost = await offLive();
   await T(`await chrome.scripting.executeScript({ target: { tabId: ${A.id} }, func: () => { chrome.runtime.sendMessage({ type: 'bar.close' }); } }); return true;`);
   const closed4 = await waitFor(() => s4?.closed, 2500);
-  check('X4. Live oublié par le worker : la croix de la pastille l\'arrête quand même', lost === 'perdue' && !(await L()).sessionId && !!closed4 && !(await offLive()), { lost, closed4, tok: !!tok });
+  check('X4. Live oublié par le worker : la croix de la pastille l\'arrête quand même', lost === 'perdue' && !(await L()).sessionId && !!closed4 && !(await offLive()), { lost, closed4 });
   await T("await chrome.runtime.sendMessage({ target: 'offscreen', cmd: 'live-stop' }).catch(() => null); return true;");
   await sleep(500);
+
+  // X8.
+  panel = await openDiscussion(b, ctx.id, A.windowId, page.targetId, { focus: false });
+  await b.send('Target.closeTarget', { targetId: panel.appT.targetId });
+  await waitFor(() => T('return !t.tasks.panelWindowIds().size;'), 3000, 20);
+  s = await startLive();
+  await sleep(1800);
+  check('X8. Panneau fermé, puis Live lancé aussitôt depuis la barre : il continue', !!s && !s.closed && !!(await offLive()), { closed: s?.closed, l: await L() });
+  await endLive();
 
   // X5 to X7: reading aloud.
   const task = () => T('return t.tasks.getState().task;');

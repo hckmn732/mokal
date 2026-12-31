@@ -247,11 +247,13 @@ async function run() {
     await waitEnd((x) => x.id === 'p16-long', 10000);
     await A("$('request').value = ''; return true;");
 
-    // 10. Live without a key (consent already given): plain refusal, never "connecté".
+    // 10. Live without a key (consent already given): plain refusal, never "connecté". Live uses the
+    // dictation's service and key (Dec 30 2026): it is forgotten for this check.
+    await T('for (const slot of [t.services.sttSlot(await t.settings.getSettings())]) await t.keys.forgetKey(slot); return true;');
     await T("const rec = t.settings.liveRecipient(await t.settings.getSettings()); return t.settings.giveConsent(rec.origin, rec.whatId, 'live');");
     await A("$('live').click(); return true;");
-    const u10 = await waitFor(async () => { const u = await ui(); return /Live/.test(u.line + u.error) && u; }, 6000);
-    check('10. Live sans clé : refus dit en clair, bouton éteint, jamais « connecté »', u10 && /Live impossible|clé/.test(u10.line + u10.error) && u10.live === 'false' && !/connecté/.test(u10.line), u10);
+    const u10 = await waitFor(async () => { const u = await ui(); return /clé/.test(u.line + u.error) && u; }, 6000);
+    check('10. Live sans clé : refus dit en clair, bouton éteint, jamais « connecté »', u10 && /clé/.test(u10.line + u10.error) && u10.live === 'false' && !/connecté/.test(u10.line), u10);
 
     // 11. Geist in the Discussion and in the page.
     const fApp = await A("await document.fonts.ready; await document.fonts.load('12px \"Geist Mono\"').catch(() => null); return { body: getComputedStyle(document.body).fontFamily, sans: document.fonts.check('14px Geist'), mono: document.fonts.check('12px \"Geist Mono\"'), loaded: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family) };");

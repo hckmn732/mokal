@@ -31,13 +31,13 @@ test('ChatGPT : le modèle général de la génération courante, ni mini ni pro
   assert.equal(suggestChatgpt(['o5']), null);
 });
 
-test('listes fixes : Gemini Live et Fish, avec description et étiquettes', async () => {
-  const g = await listModels('live-gemini');
+test('listes fixes : transcription en direct de Google et de Fish, avec description', async () => {
+  const g = await listModels('stt-gemini');
   assert.equal(g.ok, true);
-  assert.deepEqual(g.models.map((m) => m.id), ['gemini-live-duplex-1']);
+  assert.deepEqual(g.models.map((m) => m.id), ['gemini-transcribe-live-1']);
   assert.ok(g.models[0].desc.length > 5);
-  const f = await listModels('live-fish');
-  assert.deepEqual(f.models.map((m) => m.id), ['realtime-1-mini']);
+  const f = await listModels('stt-fish');
+  assert.deepEqual(f.models.map((m) => m.id), ['transcribe-stream-2']);
   assert.equal((await listModels('inconnu')).ok, false);
 });
 

@@ -1,11 +1,11 @@
-// Settings redesign (Dec 19 2026): key ring, grouped model pickers (brain, dictation,
-// Live), the "other OpenAI-compatible service" form, the health line, reset and erase.
+// Settings redesign (Dec 19 2026): key ring, grouped model pickers (brain, dictation), the "other OpenAI-compatible service" form, the health line, reset and erase.
 //
 // Model lists come from the worker (models.list), which reads them at each provider
 // with your key only. Nothing here sees a key: they go straight to the worker.
 
 import { t } from '../lib/i18n.js';
 import { createConnector } from './settings-connect.js';
+import { pricePerMin } from '../lib/stt.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -24,15 +24,13 @@ const LOOK = {
   openai: { letter: '⌂', color: 'var(--logo-custom)', name: '' },
   demo: { letter: '▶', color: 'var(--logo-demo)', name: 'Démo' },
   chrome: { letter: '◎', color: 'var(--logo-chrome)', name: 'Chrome' },
-  'live-openai': { letter: 'O', color: 'var(--logo-openai)', name: 'OpenAI Realtime' },
   stt: { letter: 'O', color: 'var(--logo-openai)', name: 'OpenAI' },
-  live: { letter: 'O', color: 'var(--logo-openai)', name: 'OpenAI Realtime' },
 };
 // What each service's key serves (one key per service, lot 2).
-const KEY_USE = { anthropic: 'settings.useBrain', openai: 'settings.useBrainVoice', deepseek: 'settings.useBrain', gemini: 'settings.useLive', fish: 'settings.useLive' };
+const KEY_USE = { anthropic: 'settings.useBrain', openai: 'settings.useBrainVoice', deepseek: 'settings.useBrain', gemini: 'settings.useSttJudge', fish: 'settings.useStt' };
 // The service of each brain provider ("openai" = a compatible service: its own address).
 const BRAIN_SLOT = { anthropic: 'anthropic', chatgpt: 'openai', deepseek: 'deepseek' };
-const TAGS = { rec: 'settings.tagRec', top: 'settings.tagTop', fast: 'settings.tagFast', images: 'settings.tagImages', vision: 'settings.tagVision', search: 'settings.tagSearch' };
+const TAGS = { rec: 'settings.tagRec', top: 'settings.tagTop', fast: 'settings.tagFast', images: 'settings.tagImages' };
 const hostOf = (u) => { try { return new URL(u).host; } catch { return ''; } };
 const usable = (st) => st && st !== 'absente';
 const CHIP = { memoire: 'settings.chipMemory', retenue: 'settings.chipKept' };
@@ -52,7 +50,7 @@ export function createPickers(api) {
   let micState = 'prompt';
   let suggestedOnce = false;
 
-  // --- connect a provider (Dec 20 2026): brain, dictation, Live --------------------------
+  // --- connect a provider (Dec 20 2026): brain, dictation --------------------------------
   const sendConnect = (m) => send(m.cmd === 'connect.save'
     ? { ...m, keep: $('key-keep').checked } : m);
   const compat = [['compat:mistral', 'Mistral'], ['compat:openrouter', 'OpenRouter'], ['compat:groq', 'Groq'], ['compat:xai', 'xAI (Grok)'],
@@ -60,7 +58,7 @@ export function createPickers(api) {
   const LOCAL = new Set(['compat:ollama', 'compat:lmstudio', 'stt-chrome']);
   // A connector choice's service when it is a fixed one; the others ("compatible", "Other")
   // are keyed by the address typed, unknown until then.
-  const SLOT = { anthropic: 'anthropic', chatgpt: 'openai', deepseek: 'deepseek', 'stt-openai': 'openai', 'live-openai': 'openai', 'live-gemini': 'gemini', 'live-fish': 'fish' };
+  const SLOT = { anthropic: 'anthropic', chatgpt: 'openai', deepseek: 'deepseek', 'stt-openai': 'openai', 'stt-gemini': 'gemini', 'stt-fish': 'fish' };
   const hasSlotKey = (choice) => usable(view?.keys?.[SLOT[choice]]);
   const afterSave = ({ label, model }) => { lists.clear(); setSaveState('ok', null, t('settings.connect.saved', { name: label, model: model || '—' })); showSaveError(null); };
   const brainConn = createConnector($('brain-connect'), {
@@ -78,22 +76,14 @@ export function createPickers(api) {
   });
   const sttConn = createConnector($('stt-connect'), {
     send: sendConnect,
-    groups: [{ label: '', items: [['stt-openai', 'OpenAI (Whisper)'], ['stt-other', t('settings.connect.otherStt')], ['stt-chrome', t('settings.connect.chrome')]] }],
-    detect: { chatgpt: 'stt-openai' },
+    groups: [{ label: '', items: [['stt-fish', 'Fish Audio'], ['stt-gemini', 'Google (Gemini)'], ['stt-openai', 'OpenAI'], ['stt-other', t('settings.connect.otherStt')], ['stt-chrome', t('settings.connect.chrome')]] }],
+    detect: { chatgpt: 'stt-openai', gemini: 'stt-gemini' },
     needsKey: (c) => !LOCAL.has(c),
     hasKey: hasSlotKey,
     onSaved: afterSave,
     title: t('settings.connect.sttConnect'), sub: t('settings.addServiceSub'),
   });
-  const liveConn = createConnector($('live-connect'), {
-    send: sendConnect,
-    groups: [{ label: '', items: [['live-openai', 'OpenAI Realtime'], ['live-gemini', 'Gemini Live'], ['live-fish', 'Fish Audio']] }],
-    detect: { chatgpt: 'live-openai', gemini: 'live-gemini' },
-    hasKey: hasSlotKey,
-    onSaved: afterSave,
-    title: t('settings.connect.liveConnect'), sub: t('settings.addServiceSub'),
-  });
-  const openOnly = (c) => { for (const x of [brainConn, sttConn, liveConn]) if (x !== c) x.close(); };
+  const openOnly = (c) => { for (const x of [brainConn, sttConn]) if (x !== c) x.close(); };
   $('brain-connect-open').addEventListener('click', () => {
     openOnly(brainConn);
     const s = view?.settings ?? {};
@@ -101,8 +91,7 @@ export function createPickers(api) {
     if (p === 'openai') brainConn.open(s.openai?.format === 'anthropic' ? 'other-anthropic' : 'other', { model: s.openai?.model, baseUrl: s.openai?.baseUrl, name: s.openai?.name });
     else brainConn.open(p, { model: s[p]?.model });
   });
-  $('stt-connect-open').addEventListener('click', () => { openOnly(sttConn); sttConn.open(view?.settings?.voice?.stt === 'navigateur' ? 'stt-chrome' : 'stt-openai'); });
-  $('live-connect-open').addEventListener('click', () => { openOnly(liveConn); liveConn.open(`live-${view?.settings?.live?.provider ?? 'openai'}`); });
+  $('stt-connect-open').addEventListener('click', () => { openOnly(sttConn); sttConn.open({ navigateur: 'stt-chrome', gemini: 'stt-gemini', fish: 'stt-fish' }[view?.settings?.voice?.stt] ?? 'stt-openai'); });
 
   // --- lists ---------------------------------------------------------------------------
   async function load(service, refresh = false) {
@@ -224,14 +213,14 @@ export function createPickers(api) {
   const tagsOf = (service, id) => lists.get(service)?.models?.find((m) => m.id === id)?.tags ?? [];
   // "Add a key" under a service of a list: the connect form of that section, that service chosen.
   const ASK = { anthropic: [() => brainConn, 'anthropic'], chatgpt: [() => brainConn, 'chatgpt'], deepseek: [() => brainConn, 'deepseek'],
-    stt: [() => sttConn, 'stt-openai'], live: [() => liveConn, 'live-openai'], gemini: [() => liveConn, 'live-gemini'], fish: [() => liveConn, 'live-fish'] };
+    stt: [() => sttConn, 'stt-openai'], gemini: [() => sttConn, 'stt-gemini'], fish: [() => sttConn, 'stt-fish'] };
   function askKey(service) {
     open = null;
     render(view);
     const [conn, choice] = ASK[service] ?? [() => brainConn, 'anthropic'];
     const c = conn();
     // The form lives in its screen (Services or Voice): that screen is shown first.
-    const scr = $(c === brainConn ? 'brain-connect' : c === sttConn ? 'stt-connect' : 'live-connect').closest('.screen');
+    const scr = $(c === brainConn ? 'brain-connect' : 'stt-connect').closest('.screen');
     if (scr?.hidden) window.postMessage({ open: scr.dataset.screen }, location.origin);
     openOnly(c);
     c.open(choice);
@@ -295,65 +284,46 @@ export function createPickers(api) {
   }
 
   // --- voice -----------------------------------------------------------------------------
+  // One list for the microphone button and Live. The price is the service's own, per hour of sound.
+  const hourly = (stt, model) => {
+    const perMin = pricePerMin({ voice: { ...view.settings.voice, stt, ...(model ? { model } : {}) } });
+    return perMin ? t('settings.perHour', { usd: (perMin * 60).toLocaleString(document.documentElement.lang || 'fr', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }) : '';
+  };
   function sttPicker(v) {
     const vs = v.settings.voice;
+    const chrome = vs.stt === 'navigateur';
+    const own = !v.slotOf.stt || v.slotOf.stt === 'openai'; // OpenAI itself, not another address
+    const openaiName = own ? 'OpenAI' : hostOf(vs.baseUrl);
+    const service = (id, look) => {
+      const has = usable(v.keys[id]);
+      if (has) load(`stt-${id}`);
+      return { id, look: LOOK[look], label: LOOK[look].name, meta: hourly(id), locked: has ? null : locked(id), options: optionsOf(`stt-${id}`, vs[id].model) };
+    };
     const hasKey = usable(v.keys[v.slotOf.stt]);
     if (hasKey) load('stt-openai');
-    const opts = hasKey ? optionsOf('stt-openai', vs.model || 'whisper-1') : [];
+    const picked = chrome ? { look: LOOK.chrome, name: t('settings.sttChrome'), prov: t('settings.sttChromeVia') }
+      : vs.stt === 'openai' ? { look: LOOK.stt, name: vs.model, prov: openaiName }
+        : { look: LOOK[vs.stt], name: vs[vs.stt].model, prov: LOOK[vs.stt].name };
     picker($('stt-picker'), {
       id: 'stt', flat: true,
-      trigger: vs.stt === 'navigateur'
-        ? { look: LOOK.chrome, name: t('settings.sttChrome'), prov: t('settings.sttChromeVia'), tags: [] }
-        : { look: LOOK.chatgpt, name: vs.model || 'whisper-1', prov: 'OpenAI', tags: [] },
-      selected: vs.stt === 'navigateur' ? { group: 'chrome', value: 'navigateur' } : { group: 'openai', value: vs.model },
+      trigger: { ...picked, tags: [] },
+      selected: chrome ? { group: 'navigateur', value: 'navigateur' } : { group: vs.stt, value: picked.name },
       groups: [
-        { id: 'openai', look: LOOK.chatgpt, label: 'OpenAI', meta: hasKey ? metaOf('stt-openai') : '', locked: hasKey ? null : locked('stt'), note: hasKey ? noteOf('stt-openai') : null, options: opts.length ? opts : [{ value: 'whisper-1', name: 'whisper-1', desc: '', tags: [] }] },
-        { id: 'chrome', look: LOOK.chrome, label: 'Chrome', options: [{ value: 'navigateur', name: t('settings.sttChrome'), desc: t('settings.sttChromeDesc'), via: t('settings.sttChromeVia'), tags: [] }] },
+        service('fish', 'fish'),
+        service('gemini', 'gemini'),
+        { id: 'openai', look: LOOK.stt, label: openaiName, meta: hourly('openai', vs.model), locked: hasKey ? null : locked('stt'), note: hasKey ? noteOf('stt-openai') : null, options: optionsOf('stt-openai', vs.model), onRefresh: hasKey ? () => load('stt-openai', true) : null },
+        { id: 'navigateur', look: LOOK.chrome, label: 'Chrome', meta: t('settings.free'), options: [{ value: 'navigateur', name: t('settings.sttChrome'), desc: t('settings.sttChromeDesc'), via: t('settings.sttChromeVia'), tags: [] }] },
       ],
-      onPick: (g, value) => queueSave({ voice: g === 'chrome' ? { stt: 'navigateur' } : { stt: 'openai', model: value } }, 0),
+      onPick: (g, value) => queueSave({ voice: g === 'navigateur' ? { stt: g } : g === 'openai' ? { stt: g, model: value } : { stt: g, [g]: { model: value } } }, 0),
     });
-    return vs.stt === 'navigateur' ? t('settings.sttChrome') : `${vs.model || 'whisper-1'} · OpenAI`;
-  }
-
-  function livePicker(v) {
-    const ls = v.settings.live;
-    const okOpenai = usable(v.keys[v.slotOf.live]);
-    const okGemini = usable(v.keys.gemini);
-    const okFish = usable(v.keys.fish);
-    if (okOpenai) load('live-openai');
-    load('live-gemini');
-    load('live-fish');
-    const cur = ls.provider === 'openai' ? ls.model : ls[ls.provider]?.model;
-    const look = ls.provider === 'openai' ? LOOK['live-openai'] : LOOK[ls.provider];
-    picker($('live-picker'), {
-      id: 'live', flat: true,
-      trigger: { look, name: cur, prov: look.name, tags: tagsOf(`live-${ls.provider}`, cur) },
-      selected: { group: ls.provider, value: cur },
-      groups: [
-        { id: 'openai', look: LOOK['live-openai'], label: 'OpenAI', meta: okOpenai ? metaOf('live-openai') : t('settings.perToken'), locked: okOpenai ? null : locked('live'), note: okOpenai ? noteOf('live-openai') : null, options: okOpenai ? optionsOf('live-openai', ls.model) : [], onRefresh: okOpenai ? () => load('live-openai', true) : null },
-        { id: 'gemini', look: LOOK.gemini, label: 'Gemini', meta: t('settings.perMinute', { usd: '0,09' }), locked: okGemini ? null : locked('gemini'), options: optionsOf('live-gemini', ls.gemini.model) },
-        { id: 'fish', look: LOOK.fish, label: 'Fish Audio', meta: t('settings.perMinuteShort'), locked: okFish ? null : locked('fish'), options: optionsOf('live-fish', ls.fish.model) },
-      ],
-      onPick: (g, value) => queueSave({ live: g === 'openai' ? { provider: 'openai', model: value } : { provider: g, [g]: { model: value } } }, 0),
-    });
-    // Voices: OpenAI's list; Gemini and Fish: the current one (others in Advanced).
-    const chips = ls.provider === 'openai' ? v.live.voices : [ls.provider === 'gemini' ? ls.gemini.voice : ls.fish.voice].filter(Boolean);
-    const current = ls.provider === 'openai' ? ls.voice : chips[0];
-    $('live-voices').replaceChildren(...chips.map((name) => {
-      const b = el('button', { type: 'button', className: `vchip${name === current ? ' sel' : ''}`, textContent: name, role: 'radio' });
-      b.setAttribute('aria-checked', String(name === current));
-      if (ls.provider === 'openai') b.addEventListener('click', () => queueSave({ live: { voice: name } }, 0));
-      return b;
-    }));
-    $('live-voice-box').hidden = !chips.length;
-    return look.name;
+    return chrome ? picked.name : `${picked.name} · ${picked.prov}`;
   }
 
   // --- key ring: one row per service with a key (lot 2), in the Services screen --------------
   const LOOK_OF = { anthropic: 'anthropic', openai: 'chatgpt', deepseek: 'deepseek', gemini: 'gemini', fish: 'fish' };
   // The uses of each service, as tags (mockup): what its one key serves.
-  const USE_TAGS = { anthropic: ['settings.useTagBrain', 'settings.useTagJudge'], openai: ['settings.useTagBrain', 'settings.useTagStt', 'settings.useTagLive', 'settings.useTagJudge'],
-    deepseek: ['settings.useTagBrain'], gemini: ['settings.useTagLive'], fish: ['settings.useTagLive'] };
+  const USE_TAGS = { anthropic: ['settings.useTagBrain', 'settings.useTagJudge'], openai: ['settings.useTagBrain', 'settings.useTagStt', 'settings.useTagJudge'],
+    deepseek: ['settings.useTagBrain'], gemini: ['settings.useTagStt', 'settings.useTagJudge'], fish: ['settings.useTagStt'] };
   // home: a row per service that opens the Services screen; detail: the same with "Forget".
   function ringRows(v, filter, detail = false) {
     return v.services.filter((x) => x.state !== 'absente' && filter(x.slot)).map(({ slot, label, state }) => {
@@ -387,7 +357,7 @@ export function createPickers(api) {
     const detail = ringRows(v, () => true, true);
     $('svc-keyring').replaceChildren(...(detail.length ? detail : [el('li', { className: 'hint', textContent: t('settings.keyringEmpty') })]));
     // The Voice screen recalls the services its uses can take (the same keys, kept once).
-    $('voice-keyring').replaceChildren(...ringRows(v, (slot) => ['openai', 'gemini', 'fish'].includes(slot) || slot === v.slotOf.stt || slot === v.slotOf.live, true));
+    $('voice-keyring').replaceChildren(...ringRows(v, (slot) => ['openai', 'gemini', 'fish'].includes(slot) || slot === v.slotOf.stt, true));
   }
 
   // --- health line -------------------------------------------------------------------------
@@ -459,10 +429,9 @@ export function createPickers(api) {
     keyring(v);
     brainPicker(v);
     const stt = sttPicker(v);
-    const live = livePicker(v);
-    const todo = v.uses?.stt === 'a_choisir' || v.uses?.live === 'a_choisir';
+    const todo = v.uses?.stt === 'a_choisir';
     $('v-voice').textContent = todo ? t('settings.toChoose') : stt;
-    $('v-voice').title = `${stt} · ${live}`;
+    $('v-voice').title = stt;
     $('v-voice').classList.toggle('todo', todo);
     paintHealth(v);
     paintMic();

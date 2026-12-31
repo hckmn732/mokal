@@ -8,7 +8,7 @@ import { t } from '../lib/i18n.js';
 const NAMES = { anthropic: 'Claude', chatgpt: 'ChatGPT', deepseek: 'DeepSeek', gemini: 'Gemini', fish: 'Fish Audio' };
 const BRAINS = ['anthropic', 'chatgpt', 'deepseek'];
 // Each service's "connect" choice (lib/connect.js): tested at the service before it is saved.
-const CHOICE = { anthropic: 'anthropic', chatgpt: 'chatgpt', deepseek: 'deepseek', gemini: 'live-gemini', fish: 'live-fish' };
+const CHOICE = { anthropic: 'anthropic', chatgpt: 'chatgpt', deepseek: 'deepseek', gemini: 'stt-gemini', fish: 'stt-fish' };
 
 export function initOnboarding({ send, $ }) {
   let detected = null;

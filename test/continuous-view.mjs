@@ -390,47 +390,6 @@ async function run(part) {
       tk.stt >= 2 && seg1.joined === seg0.joined + 1 && tk.v?.heard === Array(tk.stt).fill('ouvre la page').join(' '), { stt: tk.stt, heard: tk.v?.heard, seg0, seg1 });
     measures.voixMorceaux = { requetes: tk.stt };
     await waitFor(async () => !['en_cours', 'en_pause'].includes((await task())?.status), 10000);
-
-    // 19. F4: Live re-prompt that waits for the end of the current reply.
-    await T(`await t.settings.setSettings({ live: { baseUrl: ${J(server.url('/openai/v1', '127.0.0.3'))}, model: 'gpt-realtime-test', voice: 'marin' } });
-      await t.saveUseKey('live', 'sk-test-SENTINELLE-LIVE-33bb0000');
-      const rec = t.settings.liveRecipient(await t.settings.getSettings());
-      return t.settings.giveConsent(rec.origin, rec.whatId, 'live');`);
-    await T(`return t.live.startLive({ windowId: ${windowId} });`);
-    const s = await waitFor(async () => rt.current?.createdAt && rt.current, 10000, 30);
-    if (s) {
-      await waitFor(async () => (await T('return t.live.getLiveState();')).status === 'connecte', 5000, 30);
-      const creates = () => s.received.filter((m) => m.type === 'response.create').length;
-      const outputs = (id) => s.received.find((m) => m.type === 'conversation.item.create' && m.msg.item?.call_id === id);
-      scripted.replies = ['say "ok"\ndone\n', 'say "ok"\ndone\n', 'say "ok"\ndone\n'];
-      const c0 = creates();
-      s.send({ type: 'response.created', response: { id: 'resp_a' } });
-      s.send({ type: 'response.function_call_arguments.done', call_id: 'call_a', name: 'mokal_task', arguments: J({ request: 'lis la page' }), item_id: 'fc_a', output_index: 0, response_id: 'resp_a' });
-      await waitFor(async () => outputs('call_a'), 15000, 40);
-      await sleep(500);
-      const duringResp = creates() - c0;
-      s.send({ type: 'response.done', response: { id: 'resp_a' } });
-      await waitFor(async () => creates() > c0, 3000, 30);
-      const afterDone = creates() - c0;
-      // Two tool results during the same reply: a single re-prompt.
-      s.send({ type: 'response.created', response: { id: 'resp_b' } });
-      const c1 = creates();
-      s.send({ type: 'response.function_call_arguments.done', call_id: 'call_b', name: 'mokal_task', arguments: J({ request: 'lis la page' }), item_id: 'fc_b', output_index: 0, response_id: 'resp_b' });
-      await waitFor(async () => outputs('call_b'), 15000, 40);
-      await waitFor(async () => !['en_cours', 'en_pause'].includes((await task())?.status), 10000);
-      s.send({ type: 'response.function_call_arguments.done', call_id: 'call_c', name: 'mokal_task', arguments: J({ request: 'lis encore la page' }), item_id: 'fc_c', output_index: 1, response_id: 'resp_b' });
-      await waitFor(async () => outputs('call_c'), 15000, 40);
-      await sleep(400);
-      const duringB = creates() - c1;
-      s.send({ type: 'response.done', response: { id: 'resp_b' } });
-      await sleep(800);
-      const afterB = creates() - c1;
-      check('19. F4 : réponse Live en cours → la relance attend la fin ; deux résultats d\'outils → une seule relance',
-        duringResp === 0 && afterDone === 1 && duringB === 0 && afterB === 1, { duringResp, afterDone, duringB, afterB });
-      await T("t.live.stopLive(); return true;").catch(() => {});
-    } else {
-      check('19. F4 : réponse Live en cours → la relance attend la fin ; deux résultats d\'outils → une seule relance', false, { erreur: 'aucune connexion au faux service Live', live: await T('return t.live.getLiveState();') });
-    }
     }
     sampling = false;
   } finally {

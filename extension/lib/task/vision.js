@@ -570,33 +570,9 @@ export function visionOff(r, why) {
   }, () => stopStream().catch(() => {}));
 }
 
-// Live vision (Gemini, Dec 19 2026, L2): one image of the tab shown, for the voice service.
-// Imposed whatever the guardrails: secret fields blacked out (no image if their place is
-// unknown), nothing on a sensitive page or a site you held back, nothing on a hidden tab.
-export async function liveFrame(tabId) {
-  const tab = await chrome.tabs.get(tabId).catch(() => null);
-  if (!tab?.active || !/^https?:\/\//.test(tab.url ?? '')) return { ok: false, code: 'no_page' };
-  if (!(await inScope(tab))) return { ok: false, code: 'out_of_scope' }; // Live never sees a tab out of Mokal's scope
-  const origin = originOf(tab.url);
-  const chk = await liveSensitive(tabId, origin);
-  if (!chk.ok) return chk;
-  const sec = await secretRects(tabId);
-  if (!sec.ok) return { ok: false, code: sec.code };
-  // Review S2: a visible secret field means a sensitive page (a login, a payment): the
-  // amounts and names around it would leave even with the field blacked out.
-  if (sec.data?.rects?.length) return { ok: false, code: 'sensitive_site' };
-  const raw = await captureVisible(tab.windowId);
-  // The tab may have changed between the checks and the capture: the image is dropped.
-  const [now] = await chrome.tabs.query({ active: true, windowId: tab.windowId }).catch(() => []);
-  if (now?.id !== tabId || originOf(now.url ?? '') !== origin) return { ok: false, code: 'tab_changed' };
-  const shot = await processVisible(raw, { secrets: sec.data, maxW: 960 });
-  const data = String(shot.dataUrl ?? '').split(',')[1];
-  return data ? { ok: true, data, bytes: Math.round(data.length * 0.75) } : { ok: false, code: 'capture_failed' };
-}
-
-// Live (review S2/S4): a page held back in Settings, or one that shows a secret field now
-// (read on the page itself, not from the last task), is not shown nor read to the voice service.
-export async function liveSensitive(tabId, origin) {
+// A page held back in Settings, or one that shows a secret field now (read on the page itself, not
+// from the last task): no spoken command acts there at once, the brain's task asks you first.
+export async function pageHeld(tabId, origin) {
   const list = (await getSettings()).blocked ?? [];
   let kinds = [];
   try {

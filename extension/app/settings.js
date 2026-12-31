@@ -252,17 +252,15 @@ function renderSettings(v) {
   $('stt-model').value = vs.model;
   if (document.activeElement !== $('voice-lang')) $('voice-lang').value = vs.lang;
   $('stt-browser-warn').hidden = vs.stt !== 'navigateur';
-  // A key for the dictation's or OpenAI Live's address only when that address was typed by you
-  // (a custom service); otherwise its key is the service's, in the Services screen.
-  for (const use of ['stt', 'live']) {
-    const slot = v.slotOf[use];
-    const custom = !!slot && slot.startsWith('custom:');
-    const st = custom ? v.keys[slot] ?? 'absente' : 'absente';
-    $(`${use}-key-form`).hidden = !custom;
-    $(`${use}-key-form`).dataset.slot = custom ? slot : '';
-    $(`${use}-key-state`).textContent = st === 'absente' ? '' : t(use === 'stt' ? 'settings.ownKeyStt' : 'settings.ownKeyLive', { state: keyStateText(st) });
-    $(`${use}-key-forget`).hidden = st === 'absente';
-  }
+  // A key for the dictation's address only when that address was typed by you (a custom service);
+  // otherwise its key is the service's, in the Services screen.
+  const slot = v.slotOf.stt;
+  const custom = vs.stt === 'openai' && !!slot && slot.startsWith('custom:');
+  const ownKey = custom ? v.keys[slot] ?? 'absente' : 'absente';
+  $('stt-key-form').hidden = !custom;
+  $('stt-key-form').dataset.slot = custom ? slot : '';
+  $('stt-key-state').textContent = ownKey === 'absente' ? '' : t('settings.ownKeyStt', { state: keyStateText(ownKey) });
+  $('stt-key-forget').hidden = ownKey === 'absente';
 
   // MCP
   if (!$('mcp-form').contains(document.activeElement)) {
@@ -272,28 +270,9 @@ function renderSettings(v) {
   }
 
   // Live
-  const ls = s.live;
-  fillSelect($('live-voice'), v.live.voices.map((x) => [x, x]), ls.voice);
-  fillSelect($('live-provider'), v.live.providers, ls.provider);
-  $('live-url').value = ls.baseUrl;
-  $('live-model').value = ls.model;
-  $('gemini-url').value = ls.gemini.baseUrl;
-  $('gemini-model').value = ls.gemini.model;
-  $('fish-url').value = ls.fish.baseUrl;
-  $('fish-model').value = ls.fish.model;
-  if (!$('live-common').contains(document.activeElement)) {
-    $('live-silence').value = ls.silenceStopS;
-    $('live-cap').value = ls.dailyCapUsd;
-    $('gemini-thinking').value = ls.gemini.thinking;
-    $('gemini-vision').checked = ls.gemini.vision;
-    $('gemini-search').checked = ls.gemini.search;
-    $('fish-voice').value = ls.fish.voice;
-    $('gemini-voice').value = ls.gemini.voice;
-  }
-  $('gemini-adv').hidden = ls.provider !== 'gemini';
-  $('fish-voice-field').hidden = ls.provider !== 'fish';
-  $('live-spent').textContent = t('settings.liveSpent', { usd: (v.live.spentToday ?? 0).toFixed(2) })
-    + (ls.provider === 'openai' ? ` ${t('settings.liveCapNotOpenai')}` : '');
+  if (document.activeElement !== $('live-silence')) $('live-silence').value = s.live.silenceStopS;
+  if (document.activeElement !== $('live-cap')) $('live-cap').value = s.live.dailyCapUsd;
+  $('live-spent').textContent = t('settings.liveSpent', { usd: (v.live.spentToday ?? 0).toFixed(2) });
 
   // Way of acting (the panel no longer shows it: it is chosen here).
   const driveOk = v.drive?.available !== false;
@@ -440,27 +419,19 @@ $('voice-play').addEventListener('click', () => {
 for (const [id, patch, delay] of [
   ['live-silence', () => ({ silenceStopS: Number($('live-silence').value) }), 600],
   ['live-cap', () => ({ dailyCapUsd: Number($('live-cap').value) }), 600],
-  ['fish-voice', () => ({ fish: { voice: $('fish-voice').value } }), 600],
-  ['gemini-voice', () => ({ gemini: { voice: $('gemini-voice').value } }), 600],
 ]) $(id).addEventListener('input', () => queueSave({ live: patch() }, delay));
-$('gemini-thinking').addEventListener('change', () => queueSave({ live: { gemini: { thinking: $('gemini-thinking').value } } }, 0));
-$('gemini-vision').addEventListener('change', () => queueSave({ live: { gemini: { vision: $('gemini-vision').checked } } }, 0));
-$('gemini-search').addEventListener('change', () => queueSave({ live: { gemini: { search: $('gemini-search').checked } } }, 0));
-$('live-common').addEventListener('submit', (e) => { e.preventDefault(); flushSave(); });
 
-// Key of a typed address for the dictation or OpenAI Live (saved under that address's slot).
-for (const [use, saved] of [['stt', 'settings.sttKeySaved'], ['live', 'settings.liveKeySaved']]) {
-  const slot = () => $(`${use}-key-form`).dataset.slot;
-  const save = async () => {
-    if (!$(`${use}-key`).value.trim() || !slot()) return;
-    const r = await send({ cmd: 'key.save', slot: slot(), key: $(`${use}-key`).value });
-    $(`${use}-key`).value = '';
-    if (r.ok) { setSaveState('ok', saved); showSaveError(null); } else showSaveError(r.message ?? t('settings.keyRefusedFull'));
-  };
-  $(`${use}-key-save`).addEventListener('click', save);
-  $(`${use}-key`).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
-  $(`${use}-key-forget`).addEventListener('click', async () => { if (!slot()) return; const r = await send({ cmd: 'key.forget', slot: slot() }); if (!r.ok) showSaveError(r.message); });
+// Key of a typed address for the dictation (saved under that address's slot).
+const sttKeySlot = () => $('stt-key-form').dataset.slot;
+async function saveSttKey() {
+  if (!$('stt-key').value.trim() || !sttKeySlot()) return;
+  const r = await send({ cmd: 'key.save', slot: sttKeySlot(), key: $('stt-key').value });
+  $('stt-key').value = '';
+  if (r.ok) { setSaveState('ok', 'settings.sttKeySaved'); showSaveError(null); } else showSaveError(r.message ?? t('settings.keyRefusedFull'));
 }
+$('stt-key-save').addEventListener('click', saveSttKey);
+$('stt-key').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveSttKey(); } });
+$('stt-key-forget').addEventListener('click', async () => { if (!sttKeySlot()) return; const r = await send({ cmd: 'key.forget', slot: sttKeySlot() }); if (!r.ok) showSaveError(r.message); });
 $('mic-page').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('micro/micro.html') }));
 
 // --- MCP ----------------------------------------------------------------------------

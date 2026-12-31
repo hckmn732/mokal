@@ -89,6 +89,16 @@ body.part-bar { padding: 14px 18px 18px; }
 .bar .attach-remove:hover { background: var(--danger-soft); color: var(--danger); }
 .bar.dropping { outline: 2px dashed var(--accent); outline-offset: 3px; }
 
+/* --- Live during a task: the words heard, then the sentences that wait. --- */
+.heard, .waiting-list li { margin: 6px 0 0 auto; width: fit-content; max-width: 100%; padding: 6px 12px; border-radius: 14px; background: rgb(var(--white-rgb) / .96);
+  box-shadow: 0 2px 8px rgb(var(--black-rgb) / .12); font-size: 12.5px; }
+.heard { color: var(--muted); overflow-wrap: anywhere; }
+.waiting-list { margin: 0; padding: 0; list-style: none; }
+.waiting-list li { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 12px; }
+.waiting-list .w-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waiting-list .w-remove { width: 24px; height: 24px; flex: none; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--faint); cursor: pointer; }
+.waiting-list .w-remove:hover { background: var(--danger-soft); color: var(--danger); }
+
 /* --- Bubbles: at most 3, top right; a header (icon, title), the text, a life line. --- */
 .bubbles { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 2px 8px 10px; }
 .bubble { position: relative; overflow: hidden; max-height: 300px; padding: 10px 12px; border-radius: 16px; cursor: pointer; font-size: 13px;

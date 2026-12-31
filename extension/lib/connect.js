@@ -2,17 +2,18 @@
 // Settings. You give a key, choose the provider (a known one, a known "OpenAI-compatible"
 // service, or "Other" with its address), Mokal tests the connection, and only a connection that
 // answered is saved. The test is read-only: the model list (GET …/models), or for Fish the
-// short-lived token Live itself asks for. Never a page, never a request to the model, except
+// short-lived token the dictation itself asks for. Never a page, never a request to the model, except
 // for "Other" when the service has no list: then one word ("ping", 1 token) to the chosen model.
 //
 // Lot 2: one key per service (lib/services.js). The OpenAI key given for the brain also
-// serves the dictation and Live at OpenAI; each use still asks its own sending consent.
+// serves the dictation at OpenAI; each use still asks its own sending consent.
 
 import { saveKey, forgetKey, getKey } from './keys.js';
 import { FIXED_ADDR, customSlot } from './services.js';
 import { getSettings, setSettings } from './settings.js';
 import { t } from './i18n.js';
 import { suggestChatgpt } from './models/catalog.js';
+import { currentModel } from './stt.js';
 
 const TIMEOUT_MS = 10000;
 
@@ -29,7 +30,7 @@ export const COMPAT = {
 };
 
 // What each choice is: its service (slot; none = the key of the address you type), how it is
-// tested (kind), its fixed address.   use: brain | stt | live
+// tested (kind), its fixed address.   use: brain | stt
 const NOT_CHAT = /realtime|audio|transcribe|tts|image|search|embed|moderation|whisper|dall-e|davinci|babbage|instruct|computer-use/;
 export const CHOICES = {
   // Brain
@@ -41,13 +42,11 @@ export const CHOICES = {
   // "Other" speaking the Anthropic format (a gateway, a proxy): minimal requests (lot 2).
   'other-anthropic': { use: 'brain', slot: null, kind: 'anthropic', format: 'anthropic', baseUrl: null, keyOptional: true, filter: () => true },
   // Dictation
-  'stt-openai': { use: 'stt', slot: 'openai', kind: 'openai', baseUrl: 'https://api.openai.com/v1', filter: (id) => /whisper|transcribe/.test(id) },
+  'stt-openai': { use: 'stt', slot: 'openai', kind: 'openai', baseUrl: 'https://api.openai.com/v1', prefer: 'gpt-live-transcribe', filter: (id) => /whisper|transcribe/.test(id) },
+  'stt-gemini': { use: 'stt', slot: 'gemini', kind: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', fixed: ['gemini-transcribe-live-1'] },
+  'stt-fish': { use: 'stt', slot: 'fish', kind: 'fish', baseUrl: 'https://api.fish.audio/v1', fixed: ['transcribe-stream-2'] },
   'stt-other': { use: 'stt', slot: null, kind: 'openai', baseUrl: null, filter: (id) => /whisper|transcribe/.test(id), keepAll: true },
   'stt-chrome': { use: 'stt', slot: null, kind: 'none' },
-  // Live
-  'live-openai': { use: 'live', slot: 'openai', kind: 'openai', baseUrl: 'https://api.openai.com/v1', filter: (id) => /realtime/.test(id) },
-  'live-gemini': { use: 'live', slot: 'gemini', kind: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', fixed: ['gemini-live-duplex-1'] },
-  'live-fish': { use: 'live', slot: 'fish', kind: 'fish', baseUrl: 'https://api.fish.audio/v1', fixed: ['realtime-1-mini'] },
 };
 
 const fail = (code, key, vars) => ({ ok: false, code, message: t(key, vars) });
@@ -105,21 +104,21 @@ async function pingModel(kind, base, key, model) {
   return res.ok ? { ok: true } : statusFail(res.status);
 }
 
-// Fish lists nothing for Live: the short-lived token Live asks for proves the key and its scope.
+// Fish lists nothing here: the short-lived token the dictation asks for proves the key and its scope.
 async function fishToken(base, key) {
   const res = await request(`${base}/auth/tokens`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-    body: JSON.stringify({ scopes: ['realtime:write'], ttl_seconds: 60 }),
+    body: JSON.stringify({ scopes: ['stt:write'], ttl_seconds: 60 }),
   });
   if (res.ok) return { ok: true };
   const json = await res.json().catch(() => null);
-  if (json?.code === 'classic_key_cannot_mint' || json?.reason === 'classic_key_cannot_mint') return fail('key_scope', 'settings.connect.fishScope');
+  if (['classic_key_cannot_mint', 'api_key_scope_forbidden'].includes(json?.code ?? json?.reason)) return fail('key_scope', 'settings.connect.fishScope');
   return statusFail(res.status);
 }
 
 // The fixed services' address comes from the settings (lib/services.js FIXED_ADDR).
-const FIXED_OF = { anthropic: 'anthropic', chatgpt: 'openai', deepseek: 'deepseek', 'stt-openai': 'openai', 'live-openai': 'openai', 'live-gemini': 'gemini', 'live-fish': 'fish' };
+const FIXED_OF = { anthropic: 'anthropic', chatgpt: 'openai', deepseek: 'deepseek', 'stt-openai': 'openai', 'stt-gemini': 'gemini', 'stt-fish': 'fish' };
 
 // What a choice resolves to with your input: address, slot, key, name. An empty key field
 // reuses the key the service already has (to change only the model).
@@ -156,7 +155,7 @@ export async function testConnection(choiceId, input = {}) {
     }
     const l = await listIds(c.kind, base, key);
     if (l.ok) {
-      const ids = c.fixed ?? l.ids.filter(c.filter);
+      const ids = c.fixed ?? l.ids.filter((id) => c.filter(id) && (c.use !== 'stt' || currentModel(base, id) === id));
       return { ok: true, models: ids.length || !c.keepAll ? ids : l.ids };
     }
     // "Other" without a list (404): one word to the model named, if there is one.
@@ -180,10 +179,11 @@ export async function saveConnection(choiceId, input = {}) {
   const { c, base, slot, key, stored, name } = await resolve(choiceId, input);
   const s = await getSettings();
   // No model chosen: keep the current one if the service has it, else a sensible first one.
-  const current = { anthropic: s.anthropic.model, chatgpt: s.chatgpt.model, deepseek: s.deepseek.model, 'live-gemini': s.live.gemini.model, 'live-fish': s.live.fish.model }[choiceId];
+  const current = { anthropic: s.anthropic.model, chatgpt: s.chatgpt.model, deepseek: s.deepseek.model }[choiceId];
   const model = String(input.model ?? '').trim()
     || (current && test.models.includes(current) ? current : '')
     || (choiceId === 'chatgpt' ? suggestChatgpt(test.models) : '')
+    || (test.models.includes(c.prefer) ? c.prefer : '')
     || test.models[0] || '';
   let patch;
   if (c.use === 'brain') {
@@ -195,12 +195,9 @@ export async function saveConnection(choiceId, input = {}) {
       const customs = [...s.customs.filter((x) => customSlot(x.baseUrl) !== slot), { name: label, baseUrl: base, format }];
       patch = { provider: 'openai', openai: { name: label, baseUrl: base, model, format }, customs };
     }
-  } else if (c.use === 'stt') {
-    patch = c.kind === 'none' ? { voice: { stt: 'navigateur' } } : { voice: { stt: 'openai', baseUrl: base, model } };
-  } else {
-    const prov = choiceId.slice('live-'.length);
-    patch = prov === 'openai' ? { live: { provider: 'openai', baseUrl: base, model } } : { live: { provider: prov, [prov]: { model } } };
-  }
+  } else if (c.kind === 'none') patch = { voice: { stt: 'navigateur' } };
+  else if (c.kind === 'openai') patch = { voice: { stt: 'openai', baseUrl: base, model } };
+  else patch = { voice: { stt: c.kind, [c.kind]: { model } } };
   if (slot && key && !stored) {
     const k = await saveKey(slot, key, { keep: input.keep !== false });
     if (!k.ok) return k;

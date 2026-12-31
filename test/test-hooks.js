@@ -85,9 +85,13 @@ globalThis.fetch = (input, init) => {
 };
 
 async function tabByUrl(part) {
-  const t = (await chrome.tabs.query({})).find((x) => x.url?.includes(part));
-  if (!t) throw new Error(`aucun onglet ne contient ${part}`);
-  return t;
+  // A tab just opened may not have its address yet when several Chromes run at once.
+  for (let i = 0; ; i++) {
+    const t = (await chrome.tabs.query({})).find((x) => x.url?.includes(part));
+    if (t) return t;
+    if (i >= 30) throw new Error(`aucun onglet ne contient ${part}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
 }
 
 globalThis.mokalTest = {
@@ -102,15 +106,15 @@ globalThis.mokalTest = {
   keys,
   services,
   connect,
-  // Lot 2: the key of a use goes to its service's slot (brain, stt, live).
+  // Lot 2: the key of a use goes to its service's slot (brain, stt).
   saveUseKey: async (use, key) => {
     const s = await settings.getSettings();
-    const slot = { brain: services.brainSlot, stt: services.sttSlot, live: services.liveSlot }[use](s);
+    const slot = { brain: services.brainSlot, stt: services.sttSlot }[use](s);
     return keys.saveKey(slot, key);
   },
   useKeyState: async (use) => {
     const s = await settings.getSettings();
-    return keys.keyState({ brain: services.brainSlot, stt: services.sttSlot, live: services.liveSlot }[use](s));
+    return keys.keyState({ brain: services.brainSlot, stt: services.sttSlot }[use](s));
   },
   http,
   fake,
@@ -201,7 +205,7 @@ globalThis.mokalTest = {
   countReset: () => { touches = []; return true; },
   failGroup: (message) => { groupFails = message; return true; },
   liveLog: [],
-  watchLive() { this.liveLog = []; live.subscribe((l) => this.liveLog.push({ t: Date.now(), status: l.status, listening: l.listening, speaking: l.speaking, message: l.message, cuts: l.cuts ?? 0 })); return true; },
+  watchLive() { this.liveLog = []; live.subscribe((l) => this.liveLog.push({ t: Date.now(), status: l.status, listening: l.listening, partial: l.partial, message: l.message, waiting: l.waiting?.map((x) => x.text) ?? [] })); return true; },
   // Voice tracking for tests: each state pushed to the panel, timestamped.
   voiceLog: [],
   watchVoice() { this.voiceLog = []; voice.subscribe((v) => this.voiceLog.push({ t: Date.now(), status: v.status, speaking: v.speaking, level: v.level, message: v.message, heard: v.heard, partial: v.partial })); return true; },
