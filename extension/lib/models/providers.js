@@ -64,7 +64,9 @@ export async function warm(s) {
 }
 export const resetWarm = () => { lastWarm = 0; };
 
-export async function* modelTurn(s, { system, messages, signal, clock, out }) {
+// conv: the discussion, when Claude may keep it between turns (server-thread.js). Given only by a
+// task's own turns: a turn prepared in advance or a side question would use up its link.
+export async function* modelTurn(s, { system, messages, signal, clock, out, conv = null }) {
   const anthropicFormat = s.provider === 'openai' && s.openai.format === 'anthropic';
   const adapter = anthropicFormat ? anthropic : ADAPTERS[s.provider];
   if (!adapter) throw new MokalError('unknown_provider', t('voice.unknownProvider', { provider: String(s.provider) }));
@@ -76,7 +78,7 @@ export async function* modelTurn(s, { system, messages, signal, clock, out }) {
   const cfg = s.provider === 'deepseek' ? { ...s.deepseek, includeUsage: true, reasoningEffort: s.deepseek.effort ?? 'high' }
     : anthropicFormat ? { ...s.openai, minimal: true } : s[s.provider];
   try {
-    yield* adapter.turn({ cfg, key, system, messages, signal, clock, out, who: whoFull(s) });
+    yield* adapter.turn({ cfg, key, system, messages, signal, clock, out, conv, who: whoFull(s) });
   } catch (e) {
     const secrets = [key, ...knownSecrets()];
     if (e instanceof MokalError) { e.message = redact(e.message, secrets); throw e; }

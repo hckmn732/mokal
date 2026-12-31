@@ -208,6 +208,7 @@ function renderSettings(v) {
   if (document.activeElement !== $('spend-alert')) $('spend-alert').value = String(s.spendAlert ?? 200000);
   $('ant-read').checked = s.anticipate?.preRead !== false;
   $('ant-think').checked = s.anticipate?.thinkAhead === true;
+  $('new-messages').checked = s.anthropic?.threads === true;
   // Home rows: what each screen holds, in a few words.
   $('v-services').textContent = v.services?.length ? t('settings.servicesCount', { n: v.services.length }) : t('settings.toChoose');
   $('v-services').classList.toggle('todo', !v.services?.length);
@@ -408,6 +409,7 @@ $('ecoute-on').addEventListener('change', () => queueSave({ ecoute: $('ecoute-on
 // Anticipation (Dec 21 2026): the one that sends before you submit is off by default.
 $('ant-read').addEventListener('change', () => queueSave({ anticipate: { preRead: $('ant-read').checked } }, 0));
 $('ant-think').addEventListener('change', () => queueSave({ anticipate: { thinkAhead: $('ant-think').checked } }, 0));
+$('new-messages').addEventListener('change', () => queueSave({ anthropic: { threads: $('new-messages').checked } }, 0));
 $('spend-alert').addEventListener('change', () => {
   const n = Number($('spend-alert').value);
   if (Number.isInteger(n)) queueSave({ spendAlert: n }, 0);

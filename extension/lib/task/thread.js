@@ -8,6 +8,7 @@
 // resume it from the history ("Continuer").
 import { t as tr } from '../i18n.js';
 import { maskForDisk, maskDeepForDisk } from '../redact.js';
+import { forgetServerThreads } from '../models/server-thread.js';
 
 const THREAD_KEY = 'mokal.thread';
 const THREADS_KEY = 'mokal.threads';
@@ -147,7 +148,9 @@ function keepThread(t, request) {
 //   convo: the task's conversation (previous requests included);
 //   turnLines: lines of the last turn; turnPushed: this turn is already in convo;
 //   forgotten: history erased during the task (only the current request remains).
-export function saveThread({ conv, convo, turnLines, turnPushed, forgotten, status, message, request }) {
+//   answer: the last answer as received, when Claude keeps the discussion (server-thread.js): the
+//   next request goes on from it only if the history holds the very same message.
+export function saveThread({ conv, convo, turnLines, turnPushed, forgotten, status, message, request, answer = null }) {
   if (!convo || !conv) return; // task stopped before talking to the brain
   const prior = !forgotten && thread?.conv === conv ? thread : emptyThread(conv);
   const messages = [...convo];
@@ -156,7 +159,7 @@ export function saveThread({ conv, convo, turnLines, turnPushed, forgotten, stat
   if (messages.at(-1)?.role === 'user') {
     // Reply already in the conversation (turn limit reached after the turn): no duplicate.
     const text = turnPushed ? tr('task.requestStoppedHere') : turnLines?.length ? turnLines.join('\n') : tr('task.requestStoppedBeforeReply');
-    messages.push({ role: 'assistant', text, anthropic: [{ type: 'text', text }] });
+    messages.push(!turnPushed && answer ? answer : { role: 'assistant', text, anthropic: [{ type: 'text', text }] });
   }
   thread = summarized({ conv, messages, starts: [...prior.starts, prior.messages.length], requests: [...(prior.requests ?? []), request ?? ''], lastOutcome: status === 'terminee' ? '' : message });
   chrome.storage.session.set({ [THREAD_KEY]: thread }).catch(() => {
@@ -188,6 +191,7 @@ export async function setCurrentThread(t) {
 // "Effacer l'historique": all discussions, in memory, in session and on disk.
 export async function forgetAllThreads() {
   thread = null;
+  await forgetServerThreads();
   await chrome.storage.session.remove(THREAD_KEY).catch(() => {});
   await queueThreads(() => chrome.storage.local.remove(THREADS_KEY).catch(() => {}));
 }

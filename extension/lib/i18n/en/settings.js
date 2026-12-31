@@ -16,6 +16,8 @@ export default {
   'settings.anticipReadSub': `As soon as you click in the request box or press the microphone, Mokal reads the page (on your computer, nothing is sent): the first answer comes sooner.`,
   'settings.anticipThinkRow': `Think while you type`,
   'settings.anticipThinkSub': `When you pause typing, Mokal sends your text so far and the page reading to the brain; its answer is kept only if you submit exactly that text, and nothing is done on the page before you submit. An answer thrown away is still paid (shown in the log).`,
+  'settings.newMessagesRow': `Send Claude only the new messages (trial)`,
+  'settings.newMessagesSub': `With a Claude API key: the whole discussion no longer goes out at every exchange. In return, Anthropic keeps it in memory for a few minutes after the last one, one hour at most. The log says what was sent.`,
   'settings.ecouteOn': 'Listening (trial, always on in continuous view): Mokal hears the tab\'s sound (played back for you), transcribes it, spots screen changes and reads subtitles and announced areas; the brain gets a text log every turn. Transcription: locally if Chrome already has the language, otherwise through the service in the Voice section (the sound goes to it).',
   'settings.fps120': '120: only if the screen runs at 120 Hz or more (otherwise Chrome stops at the screen\'s rate, often 60)',
   'settings.fps30': '30 (default)',

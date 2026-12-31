@@ -540,6 +540,7 @@ async function readTurn(r, convo, turn, addClock) {
     },
     onThinking: (n) => { thinkChars += n; live(); },
   };
+  r.out = out; // the answer as received, if the task ends on it (tasks.js saveThread)
   const split = new LineSplitter();
   const tools = new ToolSyntax(); // tool-call formats reduced to one command per line
   const joiner = new LineJoiner(); // a command cut over two lines made whole again
@@ -573,7 +574,7 @@ async function readTurn(r, convo, turn, addClock) {
     // Turn 1 prepared in advance (anticipation D): its stream, already started.
     const spec = r.spec;
     r.spec = null;
-    const source = spec ? follow(spec, out, signal) : modelTurn(r.settings, { system: r.system, messages: withAttachments(convo, r.attach), signal, clock: addClock, out });
+    const source = spec ? follow(spec, out, signal) : modelTurn(r.settings, { system: r.system, messages: withAttachments(convo, r.attach), signal, clock: addClock, out, conv: r.conv });
     stream: for await (const chunk of source) {
       stopWaiting();
       liveChars += String(chunk).length;
@@ -631,7 +632,7 @@ async function readTurn(r, convo, turn, addClock) {
     return null;
   } finally {
     stopWaiting();
-    dispatch({ type: 'turn.info', firstMs: firstMs === null ? null : Math.round(firstMs), sortie: turnOut, raw: turn.invalid ? raw.slice(0, 2048) : undefined });
+    dispatch({ type: 'turn.info', firstMs: firstMs === null ? null : Math.round(firstMs), sortie: turnOut, raw: turn.invalid ? raw.slice(0, 2048) : undefined, net: out.net });
   }
   if (run !== r || signal.aborted) return null;
   return out;

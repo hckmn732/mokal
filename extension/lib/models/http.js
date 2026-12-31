@@ -29,7 +29,7 @@ const TYPE_STATUS = {
 };
 
 // HTTP error (or "error" event in the stream) → named error.
-export function httpError(status, providerMessage, who, type) {
+export function httpError(status, providerMessage, who, type, apiCode) {
   const st = status ?? TYPE_STATUS[type] ?? 0;
   const said = cut(providerMessage);
   const tail = said ? t('voice.providerSaid', { said }) : '';
@@ -51,11 +51,11 @@ export function httpError(status, providerMessage, who, type) {
   const [code, message] = table[st] ?? (st >= 500
     ? ['provider_down', t('voice.httpDown', { ...w, status: st })]
     : ['provider_failure', t('voice.httpFailure', { ...w, status: st ? ` (${st})` : '' })]);
-  return new MokalError(code, `${message}${tail}`, { status: st });
+  return new MokalError(code, `${message}${tail}`, { status: st, ...(apiCode && { apiCode }) });
 }
 
-// Yields the stream text in chunks. signal: the task's stop.
-export async function* streamText({ url, headers, body, signal, who, clock = () => {} }) {
+// Yields the stream text in chunks. signal: the task's stop. onSent: bytes of the request.
+export async function* streamText({ url, headers, body, signal, who, clock = () => {}, onSent = () => {} }) {
   const ctl = new AbortController();
   const onStop = () => ctl.abort();
   signal?.addEventListener('abort', onStop, { once: true });
@@ -76,16 +76,18 @@ export async function* streamText({ url, headers, body, signal, who, clock = () 
   let reader = null;
   try {
     arm(deadlines.firstByteMs, ...mute);
+    const payload = JSON.stringify(body);
+    onSent(new TextEncoder().encode(payload).length);
     let res;
     try {
-      res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: ctl.signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
+      res = await fetch(url, { method: 'POST', headers, body: payload, signal: ctl.signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
     } catch (e) { throw failure(e); }
     if (!res.ok) {
       let text = '';
       try { text = await res.text(); } catch (e) { throw failure(e); }
       let err = null;
       try { err = JSON.parse(text)?.error; } catch { /* not JSON */ }
-      throw httpError(res.status, typeof err === 'string' ? err : err?.message ?? text, who, err?.type);
+      throw httpError(res.status, typeof err === 'string' ? err : err?.message ?? text, who, err?.type, err?.details?.error_code);
     }
     reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let first = true;

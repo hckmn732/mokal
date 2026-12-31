@@ -50,9 +50,9 @@ async function trickle(res, text, piece = 23, gap = 5) {
   return !res.destroyed;
 }
 
-function textTurn(chunks, { thinking, stop = 'end_turn', usageIn = 0 } = {}) {
+function textTurn(chunks, { thinking, stop = 'end_turn', usageIn = 0, id = 'msg_test', fellBack = false } = {}) {
   const usage = usageIn ? { usage: { input_tokens: usageIn, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } : {};
-  let s = sseEvent('message_start', { message: { id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-test', content: [], ...usage } });
+  let s = sseEvent('message_start', { message: { id, type: 'message', role: 'assistant', model: 'claude-test', content: [], ...usage } });
   let i = 0;
   if (thinking) {
     s += sseEvent('content_block_start', { index: i, content_block: { type: 'thinking', thinking: '', signature: '' } });
@@ -64,9 +64,39 @@ function textTurn(chunks, { thinking, stop = 'end_turn', usageIn = 0 } = {}) {
   s += sseEvent('content_block_start', { index: i, content_block: { type: 'text', text: '' } });
   for (const c of chunks) s += sseEvent('content_block_delta', { index: i, delta: { type: 'text_delta', text: c } });
   s += sseEvent('content_block_stop', { index: i });
-  s += sseEvent('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 10 } });
+  s += sseEvent('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 10, ...(fellBack && { iterations: [{ type: 'message' }, { type: 'fallback_message', model: 'claude-autre' }] }) } });
   s += sseEvent('message_stop', {});
   return s;
+}
+
+// Message threads (trial, Dec 23 2026), with the documented rules: "create" keeps the discussion,
+// "continue" goes on from the latest answer, once, with the same fixed fields and without the
+// instructions; a cut answer, or one written by another model, is not kept.
+//   fail: refusals imposed by the test, one entry per request that uses the option (null: none).
+const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v);
+const alike = (a, b) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
+export const claudeThreads = { kept: new Map(), fail: [], n: 0, same: alike };
+function openThread(rec) {
+  const { thread, system, messages, max_tokens, stream, ...fixed } = rec.body;
+  fixed.betas = String(rec.headers['anthropic-beta'] ?? '');
+  const refuse = (status, code, message) => ({ status, code, message });
+  if (!fixed.betas.includes('message-threads-2026-08-12')) return refuse(400, undefined, 'thread: Extra inputs are not permitted');
+  const imposed = claudeThreads.fail.shift();
+  const had = claudeThreads.kept.get(thread.previous_message_id);
+  rec.threadHad = had?.messages;
+  if (imposed) return refuse(imposed === 'thread_not_found' ? 404 : 400, imposed, `refus de test (${imposed})`);
+  if (thread.type === 'create') { rec.full = { ...rec.body }; } else {
+    if ('system' in rec.body || 'tools' in rec.body) return refuse(400, undefined, 'system and tools are not allowed on a continue request');
+    if (!had) return refuse(404, 'thread_not_found', 'unknown thread');
+    if (had.used) return refuse(400, 'thread_already_continued', 'already continued');
+    if (!alike(had.fixed, fixed)) return refuse(400, 'thread_fingerprint_mismatch', 'fixed fields changed');
+    if (messages[0]?.role !== 'user') return refuse(400, undefined, 'messages must start after the previous response');
+    had.used = true;
+    rec.full = { ...rec.body, system: had.system, messages: [...had.messages, ...messages] };
+  }
+  rec.msgId = `msg_test_${++claudeThreads.n}`;
+  rec.keep = (content) => claudeThreads.kept.set(rec.msgId, { fixed, system: rec.full.system, messages: [...rec.full.messages, { role: 'assistant', content }] });
+  return null;
 }
 
 const lastUser = (body) => [...body.messages].reverse().find((m) => m.role === 'user');
@@ -124,10 +154,14 @@ async function scriptTurn(res, body, rec) {
   let next = scripted.replies.shift() ?? 'done\n';
   if (typeof next === 'function') next = await next({ body, all: allUserText(body), last: rec.lastText }); // computed reply (#N numbers read)
   // chunks: the answer in several text events (a long answer read while it streams).
-  const { text, stop, chunks, thinking } = typeof next === 'string' ? { text: next } : next;
+  const { text, stop, chunks, thinking, fellBack } = typeof next === 'string' ? { text: next } : next;
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
   // rec.complete: false when Mokal closed the stream before its end.
-  return trickle(res, textTurn(chunks ?? [text], { stop, thinking, usageIn: scripted.usageIn })).then((done) => { rec.complete = done; res.end(); });
+  return trickle(res, textTurn(chunks ?? [text], { stop, thinking, usageIn: scripted.usageIn, id: rec.msgId, fellBack })).then((done) => {
+    rec.complete = done;
+    if (done && !fellBack) rec.keep?.([...(thinking ? [{ type: 'thinking', thinking: '', signature: thinking }] : []), { type: 'text', text: (chunks ?? [text]).join('') }]);
+    res.end();
+  });
 }
 
 async function fakeAnthropic(req, res, body, rec) {
@@ -291,7 +325,7 @@ export async function startServer({ port = PORT, hosts = HOSTS } = {}) {
     if (fake && req.method === 'POST') {
       let raw = '';
       for await (const c of req) raw += c;
-      const rec = { at: now(), host: req.headers.host, url: req.url, headers: { ...req.headers }, body: JSON.parse(raw), closedAt: null };
+      const rec = { at: now(), host: req.headers.host, url: req.url, headers: { ...req.headers }, body: JSON.parse(raw), closedAt: null, bytes: Buffer.byteLength(raw) };
       // The welcome suggestions have their own record (sug.requests): they don't
       // count among the task turns that the other tests check.
       if (!JSON.stringify(rec.body.system ?? '').includes(SUGGEST_MARK) && rec.body.model !== 'mokal-judge') model.requests.push(rec);
@@ -299,7 +333,15 @@ export async function startServer({ port = PORT, hosts = HOSTS } = {}) {
       // Ongoing conversation: the previous requests are sent again at the top. The fake
       // models play their scenario on the current request only (turns counted
       // from its first message); rec.body keeps the whole request.
-      await fake(req, res, currentTask(rec.body), rec);
+      const no = rec.body.thread ? openThread(rec) : null;
+      if (no) {
+        rec.threadError = no.code ?? String(no.status);
+        scripted.requests.push(rec);
+        res.writeHead(no.status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: no.message, ...(no.code && { details: { error_code: no.code } }) }, request_id: 'req_test' }));
+        return;
+      }
+      await fake(req, res, currentTask(rec.full ?? rec.body), rec);
       return;
     }
 

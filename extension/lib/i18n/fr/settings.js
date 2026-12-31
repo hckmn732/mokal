@@ -16,6 +16,8 @@ export default {
   'settings.anticipReadSub': `Dès que tu cliques dans la zone de demande ou appuies sur le micro, Mokal lit la page (sur ton ordinateur, rien ne part) : la première réponse arrive plus tôt.`,
   'settings.anticipThinkRow': `Réfléchir pendant la saisie`,
   'settings.anticipThinkSub': `Quand tu fais une pause en tapant, Mokal envoie ton texte en cours et la lecture de la page au cerveau ; sa réponse n'est gardée que si tu valides exactement ce texte, et rien n'est fait sur la page avant ta validation. Une réponse jetée est quand même payée (indiqué dans le journal).`,
+  'settings.newMessagesRow': `N'envoyer à Claude que les nouveaux messages (essai)`,
+  'settings.newMessagesSub': `Avec une clé API Claude : la discussion ne repart plus en entier à chaque échange. En contrepartie, Anthropic la garde en mémoire quelques minutes après le dernier, une heure au plus. Le journal dit ce qui est envoyé.`,
   'settings.ecouteOn': 'Écoute (essai, toujours allumée en vue continue) : Mokal entend le son de l\'onglet (rejoué pour toi), le transcrit, repère les changements d\'écran et lit sous-titres et zones annoncées ; le cerveau reçoit un journal en texte à chaque tour. Transcription : en local si Chrome a déjà la langue, sinon par le service de la section Voix (le son part chez lui).',
   'settings.fps120': '120 : seulement si l\'écran affiche 120 Hz ou plus (sinon Chrome s\'arrête à la fréquence de l\'écran, souvent 60)',
   'settings.fps30': '30 (par défaut)',

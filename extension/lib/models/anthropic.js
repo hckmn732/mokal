@@ -22,6 +22,7 @@
 
 import { parseSSE } from './sse.js';
 import { streamText, httpError } from './http.js';
+import { marksOf, newFrom, threadRequest, afterRefusal, take, keep, refuseThreads } from './server-thread.js';
 import { MokalError } from '../errors.js';
 import { t } from '../i18n.js';
 
@@ -84,25 +85,62 @@ export function buildRequest({ cfg, key, system, messages, stripThinking = false
 // One turn: yields the text in chunks; out receives the model's full message.
 export async function* turn(o) {
   try {
-    yield* turnOnce(o, false);
+    yield* o.conv && o.cfg.threads && !o.cfg.minimal ? threadTurn(o) : turnOnce(o, buildRequest(o));
   } catch (e) {
     // A thinking block refused (its signature is damaged, or from another conversation):
     // retried once without thinking blocks. Nothing was shown yet: the 400 comes first.
     if ((e?.details?.status ?? e?.status) !== 400 || !/signature/i.test(e.message ?? '') || o.out.assistant) throw e;
-    yield* turnOnce(o, true);
+    yield* turnOnce(o, buildRequest({ ...o, stripThinking: true }));
   }
 }
 
-async function* turnOnce({ cfg, key, system, messages, signal, clock, out, who }, stripThinking) {
-  const req = buildRequest({ cfg, key, system, messages, stripThinking });
+// Trial of Dec 23 2026: only the new messages go out when Claude still has the others
+// (server-thread.js). conv: the discussion. A refusal is made up for in the same turn.
+async function* threadTurn(o) {
+  const { conv, out } = o;
+  const full = buildRequest(o);
+  const rec = await take(conv);
+  if (rec?.off) { yield* turnOnce(o, full); return; }
+  const marks = await marksOf(full);
+  let from = newFrom(rec, marks, full.body.messages);
+  let replayed = false;
+  for (;;) {
+    const how = from < 0 ? 'create' : 'continue';
+    const t0 = performance.now();
+    try {
+      yield* turnOnce(o, threadRequest(full, from, rec?.id), { onlyNew: from >= 0, again: replayed });
+      // Kept only when the answer arrived whole, from the chosen model (the others are not stored).
+      if (out.id && out.whole && !out.otherModel) await keep(conv, { id: out.id, marks, answer: { role: 'assistant', content: out.assistant.anthropic }, replayed });
+      return;
+    } catch (e) {
+      const next = out.assistant ? null : afterRefusal({ how, replayed: rec?.replayed, code: e?.details?.apiCode, status: e?.details?.status, message: e?.message });
+      if (!next) throw e;
+      o.clock?.('envoyer', performance.now() - t0); // the refused attempt also made you wait
+      if (next === 'off') {
+        await refuseThreads(conv);
+        yield* turnOnce(o, full, { again: true });
+        return;
+      }
+      from = -1;
+      replayed = true;
+    }
+  }
+}
+
+async function* turnOnce({ signal, clock, out, who }, req, sent = {}) {
   const blocks = [];
-  for await (const ev of parseSSE(streamText({ ...req, signal, who, clock }))) {
+  // For the log: what went out (refused attempts included), and the wait for the first byte.
+  out.net = { onlyNew: false, again: false, ...sent, bytes: out.net?.bytes ?? 0, t0: out.net?.t0 ?? performance.now(), ms: null };
+  const onSent = (n) => { out.net.bytes += n; };
+  const timed = (k, ms) => { if (k === 'envoyer') out.net.ms = Math.round(performance.now() - out.net.t0); clock?.(k, ms); };
+  for await (const ev of parseSSE(streamText({ ...req, signal, who, clock: timed, onSent }))) {
     if (ev.event === 'ping') continue;
     let d;
     try { d = JSON.parse(ev.data); } catch { continue; }
     switch (d.type) {
       case 'message_start': {
         out.model = d.message?.model;
+        out.id = d.message?.id;
         const u = d.message?.usage ?? {};
         out.onUsage?.({ entree: u.input_tokens ?? 0, cacheLu: u.cache_read_input_tokens ?? 0, cacheEcrit: u.cache_creation_input_tokens ?? 0, sortie: 0, tour: 1 });
         break;
@@ -121,8 +159,12 @@ async function* turnOnce({ cfg, key, system, messages, signal, clock, out, who }
       }
       case 'message_delta':
         if (d.usage?.output_tokens) out.onUsage?.({ sortie: d.usage.output_tokens });
+        if (d.usage?.iterations?.some((i) => i.type === 'fallback_message')) out.otherModel = true;
         out.stopReason = d.delta?.stop_reason ?? out.stopReason;
         out.stopDetails = d.delta?.stop_details ?? d.stop_details ?? out.stopDetails;
+        break;
+      case 'message_stop':
+        out.whole = true;
         break;
       case 'error':
         throw httpError(null, d.error?.message, who, d.error?.type);

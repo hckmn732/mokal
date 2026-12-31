@@ -42,7 +42,9 @@ export const DEFAULTS = {
   // other providers remain available.
   provider: 'anthropic',
   // New installations: Claude Sonnet 5.5 (Q16, Dec 19 2026); an existing one keeps its model.
-  anthropic: { baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-5-5', effort: 'medium' },
+  // threads (trial, Dec 23 2026): Claude keeps the discussion a few minutes, only the new messages
+  // are sent (lib/models/server-thread.js). Off: it changes what Anthropic keeps.
+  anthropic: { baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-5-5', effort: 'medium', threads: false },
   // ChatGPT: model chosen from the list read at OpenAI (empty until then).
   chatgpt: { baseUrl: 'https://api.openai.com/v1', model: '', images: true },
   // The chosen "compatible" or "Other" service for the brain: name shown in the lists,
@@ -259,6 +261,7 @@ export async function setSettings(patch) {
       if (!EFFORTS.includes(v.effort)) return { ok: false, code: 'effort_invalid', message: t('settings.errEffort', { value: String(v.effort) }) };
       next[p].effort = v.effort;
     }
+    if (p === 'anthropic' && v.threads !== undefined) next[p].threads = v.threads === true;
     if (p === 'deepseek' && v.effort !== undefined) {
       if (!DEEPSEEK_EFFORTS.includes(v.effort)) return { ok: false, code: 'effort_invalid', message: t('settings.errDeepseekEffort', { value: String(v.effort) }) };
       next[p].effort = v.effort;

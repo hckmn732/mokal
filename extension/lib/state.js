@@ -202,7 +202,8 @@ export function reduce(s, e) {
       const i = task.steps.findLastIndex((st) => st.kind === 'turn');
       if (i < 0) return s;
       const steps = [...task.steps];
-      steps[i] = { ...steps[i], firstMs: e.firstMs, sortie: e.sortie, ...(e.raw ? { raw: e.raw } : {}) };
+      steps[i] = { ...steps[i], firstMs: e.firstMs, sortie: e.sortie, ...(e.raw ? { raw: e.raw } : {}),
+        ...(e.net?.ms != null ? { net: { bytes: e.net.bytes, ms: e.net.ms, onlyNew: e.net.onlyNew, again: e.net.again } } : {}) };
       return { ...s, task: { ...task, steps } };
     }
     // Anticipation (Dec 21 2026): what was prepared before you submitted, and whether it served.

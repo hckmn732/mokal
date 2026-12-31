@@ -248,7 +248,8 @@ function finish(r, status, code, message, via) {
 
 // --- Conversation kept across requests: lib/thread.js -----------------------
 function saveThread(r, status, message) {
-  saveThreadData({ conv: r.conv, convo: r.convo, turnLines: r.turnLines, turnPushed: r.turnPushed, forgotten: r.forgotten, status, message, request: state.task?.request ?? '' });
+  saveThreadData({ conv: r.conv, convo: r.convo, turnLines: r.turnLines, turnPushed: r.turnPushed, forgotten: r.forgotten, status, message, request: state.task?.request ?? '',
+    answer: status === 'terminee' && r.settings?.provider === 'anthropic' && r.settings.anthropic.threads && r.out?.whole && !r.turnMarkup ? r.out.assistant : null });
 }
 
 // New discussion in a tab: the brain starts from scratch there (the old one can still be

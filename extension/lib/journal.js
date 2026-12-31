@@ -10,6 +10,7 @@ import { t } from './i18n.js';
 
 const ms = (x) => (x == null ? '—' : `${Math.round(x)} ms`);
 // The delay before the brain's first line: in seconds past one second ("4,9 s").
+const kb = (n) => (n / 1000).toFixed(n < 100000 ? 1 : 0).replace('.', t('task.decimalSep'));
 export const delayLabel = (x) => (x == null ? '—' : x < 1000 ? ms(x) : `${(x / 1000).toFixed(1).replace('.', t('task.decimalSep'))} s`);
 
 export function clocksLine(clocks) {
@@ -87,6 +88,7 @@ export function buildJournal(task, secrets = []) {
       const info = [];
       if (st.firstMs != null) info.push(t('worker.journalFirstLine', { delay: delayLabel(st.firstMs) }));
       if (st.sortie) info.push(t('worker.journalTurnOut', { n: st.sortie }));
+      if (st.net) info.push(t('worker.journalTurnSent', { kb: kb(st.net.bytes), what: t(st.net.onlyNew ? 'worker.journalSentNew' : st.net.again ? 'worker.journalSentAgain' : 'worker.journalSentAll'), delay: delayLabel(st.net.ms) }));
       out.push(`${t('worker.journalTurn', { n: st.n })}${info.length ? ` ${info.join(' · ')}` : ''}`);
       if (st.raw) {
         out.push(t('worker.journalRaw'));
