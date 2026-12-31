@@ -456,3 +456,13 @@ body[data-status="en_cours"] #run, body[data-status="en_pause"] #run { display: 
 #conversation .shown { animation: none; }
 /* The logo's mark inside a round badge (brand, hero, bubble icon). */
 .logo-mark { width: 64%; height: 64%; display: block; }
+
+/* Skills: which ones served a request, and the list opened by "/" in the box. */
+.skills-used { margin: 0; padding: 0 16px 10px; font-size: 12px; color: var(--accent); overflow-wrap: anywhere; }
+.skills-used.off { color: var(--muted); }
+.skill-menu { position: absolute; z-index: 9; left: 0; right: 0; bottom: calc(100% + 6px); max-height: 232px; overflow-y: auto; margin: 0; padding: 6px 0; list-style: none; border-radius: var(--r-sm); background: var(--card); box-shadow: 0 2px 10px rgb(var(--black-rgb) / .22); }
+.skill-menu[hidden] { display: none; }
+.skill-menu li { display: flex; gap: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.skill-menu li b { font-weight: 500; color: var(--text); }
+.skill-menu li span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.skill-menu li:hover, .skill-menu li[aria-selected="true"] { background: var(--hover); }

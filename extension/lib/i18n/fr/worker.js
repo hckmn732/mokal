@@ -247,4 +247,15 @@ export default {
   'worker.tokenMask': '[jeton masqué]',
   'worker.outOfScope': "Cette page n'est pas dans le groupe Mokal : Mokal n'y lit et n'y fait rien. Pour l'ajouter : clique sur l'icône de Mokal, fais Alt+T, ou « Ajouter au groupe Mokal ».",
   'worker.scopeAllowedTitle': "Mokal : onglet autorisé (hors du groupe)",
+
+  // Skills (lib/skills.js)
+  'worker.mixSkills': "skills",
+  'worker.journalSkills': "Skills : {list}",
+  'worker.skillNamed': "demandé par /nom",
+  'worker.skillWords': "mots de la demande",
+  'worker.skillKept': "déjà utilisé dans ce chat",
+  'worker.skillSite': "ce site",
+  'worker.skillGroup': "bases du groupe",
+  'worker.skillAsked': "demandé par le cerveau",
+  'worker.skillOff': "éteint, non utilisé",
 };

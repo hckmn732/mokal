@@ -406,4 +406,8 @@ export default {
   'task.hiddenInstructionNote': 'Hidden instruction found in the page and ignored: "{text}"',
   'task.hiddenInstructionIgnored': 'Hidden text addressed to an assistant found in the page: I\'m ignoring it, only the person\'s request counts.',
   'task.outOfScope': "This page left the Mokal group: the task waits, without touching it, until it is back.",
+
+  // Skills (lib/skills.js)
+  'task.skillGiven': "Skill \"{name}\" joined at the end of the message.",
+  'task.skillUnknown': "No skill \"{name}\" switched on.",
 };

@@ -28,6 +28,7 @@ import * as vision from './lib/task/vision.js';
 import * as viewMap from './lib/view-map.js';
 import * as anticipate from './lib/anticipate-run.js';
 import * as scope from './lib/scope.js';
+import * as skills from './lib/skills.js';
 import * as access from './lib/access.js';
 import * as i18n from './lib/i18n.js';
 import { onIconClick } from './sw.js';
@@ -101,6 +102,7 @@ globalThis.mokalTest = {
   act,
   capture,
   tasks,
+  skills,
   observation,
   settings,
   keys,

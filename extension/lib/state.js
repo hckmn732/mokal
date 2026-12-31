@@ -84,6 +84,7 @@ function summary(task) {
     cites: lines.map((x) => x.result?.cite).filter(Boolean),
     images: task.images ?? null,
     waits: task.waits ?? null,
+    ...(task.skills ? { skills: task.skills } : {}),
   };
 }
 
@@ -210,6 +211,13 @@ export function reduce(s, e) {
     case 'task.anticipated': {
       if (!isActive(task)) return s;
       return { ...s, task: { ...task, anticipated: { ...(task.anticipated ?? {}), ...(e.read !== undefined ? { read: e.read } : {}), ...(e.think !== undefined ? { think: e.think } : {}), ...(e.droppedTokens !== undefined ? { droppedTokens: e.droppedTokens } : {}) } } };
+    }
+    // Skills used by this request (lib/skills.js), each once; off: called by name, but switched off.
+    case 'task.skills': {
+      if (!isActive(task)) return s;
+      const known = task.skills ?? [];
+      const all = [...known, ...e.used, ...(e.off ?? []).map((name) => ({ name, group: null, why: 'off' }))];
+      return { ...s, task: { ...task, skills: all.filter((x, i) => all.findIndex((y) => y.name === x.name && y.group === x.group) === i) } };
     }
     case 'task.note': {
       if (!isActive(task)) return s;

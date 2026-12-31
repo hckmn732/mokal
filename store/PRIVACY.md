@@ -53,7 +53,7 @@ The microphone opens only when you ask: the microphone button, the shortcut, or 
 
 | When | What goes | To whom |
 |---|---|---|
-| You start a task | Your request; the page's elements and visible text; an image of the page if the model sees images; the result of each action; your Mokal notes; for a routine, the actions that worked last time; the names, sizes and dates of the files the brain looks for; your attachments | The model provider you chose: Anthropic, OpenAI, DeepSeek, or an OpenAI-compatible or Anthropic-format service you added (Mistral, OpenRouter, a model on your computer…) |
+| You start a task | Your request; the page's elements and visible text; an image of the page if the model sees images; the result of each action; your Mokal notes; the skills that match your request, or the names of those that could; for a routine, the actions that worked last time; the names, sizes and dates of the files the brain looks for; your attachments | The model provider you chose: Anthropic, OpenAI, DeepSeek, or an OpenAI-compatible or Anthropic-format service you added (Mistral, OpenRouter, a model on your computer…) |
 | The security judge is on (off by default) | Your requests, the action, the element's role and name, the sites; never the page's text, images or attachments | The service you chose for the judge |
 | Mokal attaches a file to a page | That file only | The page's site, as if you had picked it yourself |
 | You dictate | The recording of your request | The transcription service you chose, or your browser's recognition (at Google for Chrome) if you chose it |
@@ -76,6 +76,7 @@ Everything stays in your browser, in the extension's private storage. A web page
 | Attachments | On disk, encrypted | 30 days, or until New discussion or ✕ |
 | Mokal notes you accepted | On disk | Until you erase them (Settings › My data) |
 | Routines: name, request, actions that worked (secrets masked) | On disk | Until you delete them (Settings › My data) |
+| Skills: name, when to use it, sites, text | On disk | Until you delete them (Settings › Skills) |
 | Access to the chosen files folder (not its content) | On disk | Until you forget the folder |
 | Pill position, per site (the site only, not the address) | On disk | 300 sites at most; the oldest are dropped |
 | MCP pairing token (if you gave it) | On disk | Until you forget it |
@@ -95,8 +96,8 @@ Mokal does not run in incognito windows.
 ## Your choices
 
 - Guardrails: one by one, in Settings › Safety › Guardrails.
-- Erase everything: Settings › General › Erase everything… removes keys, consents, notes, routines, the chosen folder, history and settings.
-- Remove a key, erase the history, notes or routines, forget the files folder or the MCP token: in Settings.
+- Erase everything: Settings › General › Erase everything… removes keys, consents, notes, routines, skills, the chosen folder, history and settings.
+- Remove a key, erase the history, notes, routines or skills, forget the files folder or the MCP token: in Settings.
 - Uninstalling Mokal erases everything it keeps.
 
 ## Contact

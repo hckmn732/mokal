@@ -130,7 +130,7 @@ test('S5. la réponse reste, les commandes ne sont pas répétées', () => {
   assert.equal(said.anthropic[0].text, said.text);
 });
 
-test('S6. par saveThread : courtes demandes entières ; passé le seuil, seule la dernière', async () => {
+test('S6. par saveThread : courtes demandes entières ; une longue dernière demande est résumée, les courtes restent', async () => {
   const store = () => { const m = {}; return { get: async (k) => ({ [k]: m[k] }), set: async (o) => { Object.assign(m, structuredClone(o)); }, remove: async (k) => { delete m[k]; } }; };
   globalThis.chrome = { storage: { session: store(), local: store() } };
   const small = (i) => [{ role: 'user', parts: [{ text: `petite demande ${i}` }] }, { role: 'assistant', anthropic: [{ type: 'text', text: `say "réponse ${i}"\ndone` }] }];
@@ -140,8 +140,8 @@ test('S6. par saveThread : courtes demandes entières ; passé le seuil, seule l
   assert.ok(tokens(t) < SUMMARY_AT_TOKENS && t.messages.every((m) => !m.summary), 'rien n\'est résumé sous le seuil');
   await add(request(1), 'trouve le prix du produit 1');
   t = await loadThread('S6');
-  assert.ok(tokens(t) > SUMMARY_AT_TOKENS, 'la demande longue dépasse le seuil');
-  assert.deepEqual(t.starts.map((i) => !!t.messages[i].summary), [true, true, true, true, true, false]);
+  assert.ok(request(1).reduce((n, m) => n + msgTokens(m), 0) > SUMMARY_AT_TOKENS, 'la demande longue dépasse le seuil à elle seule');
+  assert.deepEqual(t.starts.map((i) => !!t.messages[i].summary), [false, false, false, false, false, true]);
   assert.match(JSON.stringify(t.messages), /réponse 0/);
 });
 
@@ -172,6 +172,58 @@ test('S9. une longue discussion d\'avant la règle est résumée dès qu\'on la 
   globalThis.chrome = { storage: { session: store({}), local: store({ 'mokal.threads': { S9: { ...old, conv: undefined, at: Date.now() } } }) } };
   const t = await loadThread('S9');
   assert.equal(t.conv, 'S9');
-  assert.deepEqual(t.starts.map((i) => !!t.messages[i].summary), [true, true, true, true, true, false]);
+  assert.deepEqual(t.starts.map((i) => !!t.messages[i].summary), [true, true, true, true, true, true]);
   assert.equal(t.requests.length, 6);
+});
+
+// --- Dec 30 2026: the last request too, when it is long on its own ----------------------------------
+// Real case: three follow-ups on a Canva poster sent 55,000 to 60,000 tokens of the request before with
+// every turn (half of 4.5 million). Decided by the user. S6 and S9 above expected the last request
+// whole whatever its size: they were changed that day (S6: it is summarized, and the short ones before
+// it now stay whole; S9: all six are).
+// Frozen list, written before the code:
+//  S10. Longer than the limit on its own: summarized as soon as it ends, with 40 actions at most (the
+//       first ones, the last ones, and how many are left out) and its answer up to 6,000 characters.
+//  S11. Under the limit on its own: whole, even when the discussion goes over the threshold.
+//  S12. Becoming an old request does not change its summary.
+const { LAST_AT_TOKENS } = th;
+const bigLast = (n, answer = 'Voilà le dessin.') => { const a = long(n); a[2].parts[0].text += `\n${PAGE}\n${PAGE}`; a[3].anthropic[0].text = `say "${answer}"\ndone`; return a; };
+const session = () => { const store = () => { const m = {}; return { get: async (k) => ({ [k]: m[k] }), set: async (o) => { Object.assign(m, structuredClone(o)); }, remove: async (k) => { delete m[k]; } }; }; globalThis.chrome = { storage: { session: store(), local: store() } }; };
+const addTo = async (conv, messages, name) => saveThread({ conv, convo: [...(await loadThread(conv)).messages, ...messages], turnLines: [], turnPushed: true, forgotten: false, status: 'terminee', message: '', request: name });
+
+test('S10. une dernière demande longue à elle seule est résumée dès sa fin : 40 actions, réponse longue gardée', async () => {
+  session();
+  await addTo('S10', bigLast(60, `Fini. ${'détail '.repeat(700)}`), 'dessine une affiche');
+  const t = await loadThread('S10');
+  assert.ok(t.messages[0].summary);
+  assert.ok(tokens(t) < 6000, `${tokens(t)} tokens`);
+  const text = t.messages[0].parts[0].text;
+  const kept = text.split('\n').filter((l) => l.startsWith('drag'));
+  assert.match(text, /dessine une affiche/);
+  assert.equal(kept.length, 40);
+  assert.match(kept[0], /^drag 0 /);
+  assert.match(kept.at(-1), /^drag 59 /);
+  assert.match(text, /\(20 autres actions\)|\(20 other actions\)/);
+  assert.ok(t.messages[1].text.length > 4500, `${t.messages[1].text.length}`);
+});
+
+test('S11. une dernière demande sous la limite reste entière, même dans une longue discussion', async () => {
+  session();
+  for (let i = 0; i < 6; i++) await addTo('S11', long(200), `dessin ${i}`);
+  const t = await loadThread('S11');
+  assert.ok(t.messages[0].summary, 'la discussion a bien passé le seuil');
+  const last = t.messages.slice(t.starts.at(-1));
+  assert.ok(last.reduce((n, m) => n + msgTokens(m), 0) < LAST_AT_TOKENS);
+  assert.ok(!last[0].summary);
+  assert.equal(JSON.stringify(last), JSON.stringify(long(200)));
+});
+
+test('S12. devenue ancienne, elle garde le même résumé', async () => {
+  session();
+  await addTo('S12', bigLast(60), 'dessine une affiche');
+  const before = JSON.stringify((await loadThread('S12')).messages);
+  await addTo('S12', bigLast(60), 'plus riche');
+  await addTo('S12', long(3), 'merci');
+  const t = await loadThread('S12');
+  assert.equal(JSON.stringify(t.messages.slice(0, t.starts[1])), before);
 });

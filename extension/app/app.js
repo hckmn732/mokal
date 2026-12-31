@@ -17,6 +17,8 @@ import { fitInput } from './fit-input.js';
 import { dictatedText, heardNow } from './dictated-text.js';
 import { showWaiting } from './waiting-view.js';
 import { getRoutines } from '../lib/routines.js';
+import { skillLabel } from '../lib/journal.js';
+import { skillMenu } from './skill-menu.js';
 import { t, setLang, getLang, onLangChange, applyDom, SPEECH_LOCALE } from '../lib/i18n.js';
 import { attachUi, bindAttachInputs } from './attach-ui.js';
 
@@ -584,6 +586,8 @@ function addTaskTurn(frag, task, { active, summary }) {
     }
   }
 
+  card.append(...skillLines(task));
+
   const say = mk('div', 'say');
   // Drive impossible → Guide: said in clear, with the way to allow Drive (M1).
   for (const note of (task.notes ?? []).filter((n) => n.code === 'drive_fallback')) {
@@ -835,6 +839,16 @@ function historyChat(chat, open) {
   it.append(sum, body);
   return it;
 }
+// The skills used (lib/skills.js): a group is not named apart when one of its sub-skills is.
+function skillLines({ skills = [] }) {
+  const used = skills.filter((s) => s.why !== 'off' && !skills.some((x) => x.group === s.name && !s.group));
+  const off = skills.filter((s) => s.why === 'off');
+  return [
+    ...(used.length ? [mk('p', 'skills-used', t('panel.skillsUsed', { n: used.length, list: used.map(skillLabel).join(', ') }))] : []),
+    ...(off.length ? [mk('p', 'skills-used off', t('panel.skillsOff', { list: off.map(skillLabel).join(', ') }))] : []),
+  ];
+}
+
 // One request of the history. inChat: "Continue" is on its chat.
 function historyItem(h, inChat) {
   const it = document.createElement('details');
@@ -849,6 +863,7 @@ function historyItem(h, inChat) {
   sum.append(mk('span', 'h-sub', [when(h.startedAt), modeLabel(h.mode), sitesOf(h).join(', ')].filter(Boolean).join(' · ')));
   it.append(sum);
   const body = mk('div', 'h-body');
+  body.append(...skillLines(h));
   for (const say of h.says ?? []) body.append(mk('p', '', say));
   if (h.outcome?.message) body.append(mk('p', 'hint', h.outcome.message));
   const stats = mk('div', 'h-stats');
@@ -1533,6 +1548,7 @@ $('request').addEventListener('input', () => {
 $('ask').addEventListener('submit', () => clearTimeout(anticipateTimer), true);
 addEventListener('resize', () => { if ($('request').value) fitRequest(); });
 new MutationObserver(refreshSend).observe($('attach-list'), { attributes: true, attributeFilter: ['hidden'] });
+skillMenu($('request'), $('skill-menu'), { changed: () => { fitRequest(); refreshSend(); } });
 $('request').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault();

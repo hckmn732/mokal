@@ -9,10 +9,12 @@
 import { t as tr } from '../i18n.js';
 import { maskForDisk, maskDeepForDisk } from '../redact.js';
 import { forgetServerThreads } from '../models/server-thread.js';
+import { discussionSkills } from '../skills.js';
 
 const THREAD_KEY = 'mokal.thread';
 const THREADS_KEY = 'mokal.threads';
 export const SUMMARY_AT_TOKENS = 20000; // beyond this, all the requests but the last are summarized
+export const LAST_AT_TOKENS = 12000; // the last one too, when it is longer than this on its own
 const THREAD_MAX_TOKENS = 120000; // beyond this, the oldest drop out
 const THREAD_MAX_BYTES = 8_000_000; // session storage: 10 MB at most
 const KEPT_MAX = 10; // discussions kept on disk
@@ -59,7 +61,9 @@ export function trim(t, fits) {
 
 // Q12: before anything drops out, the old requests are summarized by the code (no
 // call to the brain): each keeps its text, its main actions with their results ("→" lines)
-// and its answer, without page readings or images. The latest stays complete.
+// and its answer, without page readings or images. The latest stays complete, unless it is long on
+// its own (Dec 30 2026: 28 turns on a poster sent 60,000 tokens with every turn of the follow-ups):
+// then it is summarized as soon as it ends, with more of its actions and a longer answer.
 // Thinking blocks are removed from the whole discussion once it is summarized: they
 // are only valid in the conversation that produced them, which has just changed.
 // Dec 22 2026: from SUMMARY_AT_TOKENS, no longer from the limit (a drawing discussion sent about
@@ -67,21 +71,21 @@ export function trim(t, fits) {
 // not happen at every request: each time, the provider's cache is written again from there.
 const textOf = (m) => (m.anthropic ? m.anthropic.filter((b) => b.type === 'text').map((b) => b.text).join('\n') : String(m.text ?? ''));
 const SUMMARY_LINE_MAX = 240;
-const SUMMARY_FIRST = 4; // actions kept: the first ones, and the last ones
-const SUMMARY_LAST = 8;
-const SUMMARY_ANSWER_MAX = 1500;
+// Actions kept, the first ones and the last ones, and length of the answer.
+const OLD = { first: 4, last: 8, answer: 1500 };
+const LATEST = { first: 10, last: 30, answer: 6000 };
 const NOT_ACTIONS = /^(observe|look|film|wait|say|done|help)\b/;
 const cutTo = (x, max) => (x.length > max ? `${x.slice(0, max)}…` : x);
 // The lines the brain wrote during a request.
 const linesOf = (part) => part.filter((m) => m.role === 'assistant').map(textOf).join('\n').split('\n').map((l) => l.trim()).filter(Boolean);
 // The answer of a request: its last `say` line; otherwise the end of what the brain wrote.
-function answerOf(lines) {
+function answerOf(lines, max) {
   const say = lines.findLast((l) => /^say\b/.test(l));
-  return cutTo(say ?? lines.at(-1) ?? '(rien)', SUMMARY_ANSWER_MAX);
+  return cutTo(say ?? lines.at(-1) ?? '(rien)', max);
 }
-function summarizeRequest(t, i) {
+function summarizeRequest(t, i, keep = OLD) {
   const from = t.starts[i];
-  const to = t.starts[i + 1];
+  const to = t.starts[i + 1] ?? t.messages.length;
   const part = t.messages.slice(from, to);
   if (part[0]?.summary) return false;
   const userTexts = part.filter((m) => m.role === 'user').map((m) => (m.parts ?? []).filter((p) => !p.image).map((p) => p.text ?? '').join('\n'));
@@ -91,11 +95,12 @@ function summarizeRequest(t, i) {
   const actions = new Set(lines.filter((l) => !NOT_ACTIONS.test(l)));
   const isAction = (l) => [...l.matchAll(/ → /g)].some((m) => actions.has(l.slice(0, m.index)));
   const done = userTexts.slice(1).flatMap((x) => x.split('\n').filter(isAction)).map((l) => cutTo(l, SUMMARY_LINE_MAX));
-  const over = done.length - SUMMARY_FIRST - SUMMARY_LAST;
-  const results = over > 0 ? [...done.slice(0, SUMMARY_FIRST), tr('task.oldMore', { n: over }), ...done.slice(-SUMMARY_LAST)] : done;
-  const said = answerOf(lines);
+  const over = done.length - keep.first - keep.last;
+  const results = over > 0 ? [...done.slice(0, keep.first), tr('task.oldMore', { n: over }), ...done.slice(-keep.last)] : done;
+  const said = answerOf(lines, keep.answer);
+  const skillsUsed = discussionSkills(part);
   const summary = [
-    { role: 'user', summary: true, parts: [{ text: `${tr('task.oldRequest', { request })}${results.length ? `\n${tr('task.oldResults')}\n${results.join('\n')}` : ''}` }] },
+    { role: 'user', summary: true, ...(skillsUsed.length ? { skillsUsed } : {}), parts: [{ text: `${tr('task.oldRequest', { request })}${results.length ? `\n${tr('task.oldResults')}\n${results.join('\n')}` : ''}` }] },
     { role: 'assistant', text: said, anthropic: [{ type: 'text', text: said }] },
   ];
   t.messages.splice(from, to - from, ...summary);
@@ -108,11 +113,14 @@ const withoutThinking = (m) => {
   const kept = m.anthropic.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking');
   return { ...m, anthropic: kept.length ? kept : [{ type: 'text', text: '(rien)' }] };
 };
+// `short`: the messages of the last request; beyond it, that one is summarized. It goes first: the
+// others may then stay as they are, and be read from the provider's cache.
 // `small`: beyond it, the old requests are summarized. `fits`: beyond it, the oldest drop out.
-export function condense(t, fits, small = fits) {
+export function condense(t, fits, small = fits, short = () => true) {
+  const n = t.starts.length;
+  if (n && !short(t.messages.slice(t.starts[n - 1]))) summarizeRequest(t, n - 1, LATEST);
   if (small(t) && fits(t)) return t;
   if (!t.requests) t.requests = [];
-  const n = t.starts.length;
   let changed = false;
   for (let i = 0; i < n - 1; i++) changed = summarizeRequest(t, i) || changed;
   trim(t, fits);
@@ -121,7 +129,7 @@ export function condense(t, fits, small = fits) {
 }
 
 // The two limits of a discussion, applied when a request ends and when a discussion is loaded.
-const summarized = (t) => condense(t, (x) => threadTokens(x) <= THREAD_MAX_TOKENS && JSON.stringify(x.messages).length <= THREAD_MAX_BYTES, (x) => threadTokens(x) <= SUMMARY_AT_TOKENS);
+const summarized = (t) => condense(t, (x) => threadTokens(x) <= THREAD_MAX_TOKENS && JSON.stringify(x.messages).length <= THREAD_MAX_BYTES, (x) => threadTokens(x) <= SUMMARY_AT_TOKENS, (last) => threadTokens({ messages: last }) <= LAST_AT_TOKENS);
 
 // Kept on disk: images become a mention (the text stays).
 export const withoutImages = (messages) => messages.map((m) => (m.role === 'assistant' ? m

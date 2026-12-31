@@ -20,7 +20,7 @@ export function clocksLine(clocks) {
 
 // Where the input went, heaviest first: "anciennes demandes 180 000 (96 %) · consignes 4 400 (2 %)".
 // What the turns do not explain (questions asked while listening) is named apart.
-const MIX_LABELS = { old: 'worker.mixOld', rules: 'worker.mixRules', page: 'worker.mixPage', work: 'worker.mixWork', images: 'worker.mixImages', files: 'worker.mixFiles', other: 'worker.mixOther' };
+const MIX_LABELS = { old: 'worker.mixOld', rules: 'worker.mixRules', skills: 'worker.mixSkills', page: 'worker.mixPage', work: 'worker.mixWork', images: 'worker.mixImages', files: 'worker.mixFiles', other: 'worker.mixOther' };
 export function mixLine(u) {
   const total = (u?.entree ?? 0) + (u?.cacheLu ?? 0) + (u?.cacheEcrit ?? 0);
   if (!u?.mix || !total) return '';
@@ -32,6 +32,9 @@ export function mixLine(u) {
       return t('worker.mixPart', { what: t(MIX_LABELS[k]), n: tokens(n), pct: pct < 1 ? '< 1' : pct });
     }).join(' · ');
 }
+
+const SKILL_WHY = { named: 'worker.skillNamed', words: 'worker.skillWords', site: 'worker.skillSite', group: 'worker.skillGroup', asked: 'worker.skillAsked', kept: 'worker.skillKept', off: 'worker.skillOff' };
+export const skillLabel = (s) => (s.group ? `${s.group} › ${s.name}` : s.name);
 
 // A whole chat: its totals, then the log of each request (Dec 22 2026).
 export function buildChatJournal(tasks, secrets = []) {
@@ -72,6 +75,7 @@ export function buildJournal(task, secrets = []) {
     out.push(t('worker.journalImages', { n: nSent, tokens: tok, size: taille ? t('worker.journalImgSize', { size: t({ ultra: 'worker.journalSizeUltra', econome: 'worker.journalSizeEconome' }[taille] ?? 'worker.journalSizeStandard') }) : '', older: hidden > 0 ? t('worker.journalImgOlder', { n: hidden }) : '' }));
     for (const i of task.images) out.push(`  ${i.kind === 'same' ? '—' : `${i.w}×${i.h}`} ${KIND[i.kind] ?? i.kind}${i.kind === 'zone' ? t('worker.journalImgPage', { page: i.page }) : ''}${i.prepMs != null ? t('worker.journalImgPrepared', { ms: i.prepMs }) : ''}${i.ms != null ? t('worker.journalImgTaken', { ms: i.ms }) : ''}${i.via && i.via !== 'tabCapture' ? ` · ${i.via}` : ''}${i.repli ? t('worker.journalImgFallback', { fallback: i.repli }) : ''}`);
   }
+  if (task.skills?.length) out.push(t('worker.journalSkills', { list: task.skills.map((s) => `${skillLabel(s)} (${t(SKILL_WHY[s.why] ?? 'worker.skillWords')})`).join(' · ') }));
   if (task.anticipated) {
     const bits = [];
     if (task.anticipated.read) bits.push(t('worker.journalAnticipRead'));

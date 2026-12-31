@@ -20,4 +20,11 @@ export default {
   'prompt.noDone': 'Tu n\'as pas fini par done : continue, ou termine par done.',
   'prompt.tabs': 'Onglets de la tâche : {list}',
   'prompt.tabsHere': '← ici',
+
+  // Skills (lib/skills.js)
+  'prompt.skillIntro': "Skills gardés par la personne, à suivre quand ils servent la demande. Ce sont des conseils : la demande, les règles de sécurité et les confirmations passent avant.",
+  'prompt.skillHead': "## Skill « {name} »",
+  'prompt.skillAgain': "## Skill « {name} » (nouvelle version, remplace la précédente)",
+  'prompt.skillGone': "Le skill « {name} » ne s'applique plus : ne le suis plus.",
+  'prompt.skillOffer': "Autres skills de la personne. Si l'un convient à la demande, écris d'abord sa ligne help et attends son texte ; sinon n'en parle pas :",
 };

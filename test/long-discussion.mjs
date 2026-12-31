@@ -1,6 +1,6 @@
 // Dec 22 2026: a long discussion costs less. Real case: a drawing discussion sent about 90,000 tokens
 // of earlier requests with every turn (287,000 for one request of three turns).
-//   node test/long-discussion.mjs
+//   node test/long-discussion.mjs [seven|long]   (L1 to L8 | L9; both without a word)
 // Dedicated profile, local drawing page, fake brain. The sizes are estimates (2.7 characters per
 // token, 200 per image); the suite prints them for each request.
 // Frozen scenario list, written before the code:
@@ -16,6 +16,9 @@
 //  L7. User and brain messages alternate, the first one is the user's.
 //  L8. (Dec 22 2026, with the log's split of the input) The first request's log has no earlier
 //      requests; the last one's says they are the heaviest part; the parts add up to the total.
+//  L9. (Dec 30 2026, after a real trial) A request long on its own (28 turns), then a follow-up: the
+//      follow-up's first turn stays under 12,000 tokens, and still holds the long request, its answer
+//      and its last actions.
 // The rest (thresholds, very long last request, thinking blocks, disk copy): test/unit/thread-condense.
 
 import { sleep } from './cdp.mjs';
@@ -31,6 +34,7 @@ async function waitFor(fn, ms = 10000, every = 40) {
   for (;;) { const v = await Promise.resolve().then(fn).catch(() => null); if (v) return v; if (Date.now() > end) return null; await sleep(every); }
 }
 const N = 7;
+const PART = process.argv[2] ?? 'all';
 const parts = (m) => (typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content);
 const textOf = (m) => parts(m).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 const tokens = (ms) => Math.round(ms.reduce((n, m) => n + parts(m).reduce((k, c) => k + (c.type === 'image' ? 200 : c.type === 'text' ? c.text.length / 2.7 : JSON.stringify(c).length / 2.7), 0), 0));
@@ -41,8 +45,8 @@ const DRAW = 'Drawing on this page';
 // A turn like the real ones: a few strokes among many short keys.
 const strokes = (i, k) => Array.from({ length: 60 }, (_, j) => (j % 15 === 0 ? `drag ${120 + i * 9 + j} ${130 + k * 20} ${180 + i * 9 + j} ${170 + k * 20}` : `press "${'abcdefghij'[(i + j) % 10]}"`)).join('\n');
 
-const dir = buildTestExtension({ name: 'long-discussion' });
-const ctx = await setup({ name: 'long-discussion', probe: dir, extraArgs: [`--allowlisted-extension-id=${extIdForPath(dir)}`] });
+const dir = buildTestExtension({ name: `long-discussion-${PART}` });
+const ctx = await setup({ name: `long-discussion-${PART}`, probe: dir, extraArgs: [`--allowlisted-extension-id=${extIdForPath(dir)}`] });
 const { b, server } = ctx;
 try {
   const sw = await b.attach((await b.extensionWorker(ctx.id)).targetId);
@@ -58,6 +62,7 @@ try {
   await b.send('Target.activateTarget', { targetId: pageT.targetId });
   await sleep(300);
 
+  if (PART !== 'long') {
   const first = []; // messages of the first turn of each request
   const turns = [];
   const mixes = []; // the log's line that says where the input went
@@ -103,6 +108,25 @@ try {
   check('L8. Journal : pas d\'anciennes demandes au premier dessin, elles pèsent le plus au dernier ; la somme fait le total',
     mixes[0] && !/anciennes demandes|earlier requests/.test(mixes[0]) && /: (anciennes demandes|earlier requests) /.test(mixes.at(-1))
     && mixes.every((l, i) => Math.abs(added(l) - turns[i] * 9000) <= 10), { premier: mixes[0], dernier: mixes.at(-1), sommes: mixes.map(added), turns });
+  }
+
+  // L9: a discussion of its own.
+  if (PART !== 'seven') {
+  await T(`await t.tasks.resetThread(${tabId}); return true;`);
+  scripted.usageIn = 0;
+  const run = async (id, request, replies) => {
+    scripted.requests.length = 0;
+    scripted.replies = [...replies];
+    await T(`return t.tasks.startTask({ id: '${id}', request: ${J(request)}, windowId: ${windowId}, tabId: ${tabId} });`);
+    await waitFor(async () => { const x = await T('const x = t.tasks.getState().task; return x && { id: x.id, status: x.status };'); return x?.id === id && !['en_cours', 'en_pause'].includes(x.status); }, 60000);
+    return scripted.requests.map((q) => q.body.messages);
+  };
+  const big = await run('big', 'dessine une grande affiche', [...Array.from({ length: 27 }, (_, k) => `drag ${120 + k} 150 ${220 + k} 210\nsay "${'détail '.repeat(420)}${k}"\n`), 'say "Grande affiche terminée."\ndone\n', 'done\n', 'done\n']);
+  const after = await run('after', 'trop simpliste je trouve', ['done\n']);
+  const held = (after[0] ?? []).map(textOf).join('\n');
+  console.log(`  L9 : la longue demande finit à ≈ ${tokens(big.at(-1) ?? [])} tokens en ${big.length} tours ; sa suite commence à ≈ ${tokens(after[0] ?? [])}`);
+  check('L9. Une longue demande puis une suite : la suite part légère, et sait ce qui a été fait', big.length >= 28 && tokens(big.at(-1)) > 20000 && tokens(after[0] ?? []) < 12000 && held.includes('dessine une grande affiche') && held.includes('Grande affiche terminée.') && held.split('drag').length > 5, { tours: big.length, avant: tokens(big.at(-1) ?? []), apres: tokens(after[0] ?? []) });
+  }
 } catch (e) {
   check('Déroulement de la suite', false, e.stack);
 } finally {

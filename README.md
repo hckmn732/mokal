@@ -20,7 +20,7 @@ Mokal is a Chrome extension. You ask in words, typed or spoken; Mokal reads the 
 
 - **No server, no telemetry.** Mokal talks only to the services you chose, with your keys.
 - **No dependencies.** Plain JavaScript, Manifest V3, no bundler.
-- **No per-site rules.** Mokal works on any page by general means.
+- **No per-site code.** Mokal works on any page by general means. What you want it to know about one site goes in a [skill](#features), a short text you can read, edit and delete.
 - **English and French.**
 
 ## Try it in two minutes
@@ -112,6 +112,7 @@ Starting values: `extension/lib/features.js`.
 - **Instant voice commands.** "Scroll down", "back", "pause the video", "stop"… run at once, without the model.
 - **Spoken replies.** Mokal can read its answers aloud with your computer's voices, except while Live is open.
 - **Guardrails you can see.** Nine switches, all on in a new installation, plus an optional security judge. See [Safety](#safety).
+- **Skills.** Short texts that tell Mokal how to do something well: a poster in your design tool, your way of writing. Write one, paste one, or import a file (`.md`, or `.zip` for a group with its sub-skills; the format of Claude's skills, text only). Mokal picks the right one from the site and your request, or you call it with `/name`; it then stays in use for the rest of the discussion. A skill is advice: it never removes a confirmation.
 - **Remembers, if you want.** Short notes about you (kept only when you click **Keep it**), a history, and routines: save a finished task and run it again with one click.
 - **Attachments and files.** Give Mokal images, text, Office files or PDF (with Claude), and let it attach a file from one folder you chose to a page.
 - **Prepares while you type.** The page is read as soon as you focus the request box, on this computer only. A second option, off by default, also starts preparing the answer while you type: it sends your draft early.

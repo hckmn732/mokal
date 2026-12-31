@@ -28,6 +28,9 @@ let spec = null; // the answer being prepared (one at a time)
 let specCount = 0; // prepared answers for the request being typed
 const dropped = { n: 0, tokens: 0 }; // prepared answers thrown away since the last task
 
+// A skill added, edited or switched while an answer is being prepared: it was made with the old ones.
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.skills) dropSpec(); });
+
 export async function signal({ tabId, text = '' } = {}) {
   if (isActive(state.task)) return { ok: true, skipped: 'task' };
   const s = await getSettings();
@@ -73,8 +76,8 @@ async function thinkAhead(s, tab, request) {
   const mode = state.mode;
   const target = { ...pinTarget(tab), title: tab.title ?? '' };
   const observation = firstObservation(preRead.result, lo, images);
-  const { convo, system, priorRequests } = await buildOpening({ conv, request, mode, target, observation, before: chatBefore(state, tab.id), ultra: s.image === 'ultra' });
-  const sp = { request, tabId: tab.id, mode, ...readKeyOf(observation), conv, at: Date.now(), convo, system, priorRequests, image: null };
+  const { convo, system, priorRequests, skills } = await buildOpening({ conv, request, mode, target, observation, before: chatBefore(state, tab.id), ultra: s.image === 'ultra' });
+  const sp = { request, tabId: tab.id, mode, ...readKeyOf(observation), conv, at: Date.now(), convo, system, priorRequests, skills, image: null };
   // Continuous view: the first message carries the page image, taken now.
   if (images) {
     configureVision(s);

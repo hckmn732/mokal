@@ -504,6 +504,7 @@ connect();
 
 // One screen at a time, as in the mockup (app/layout/settings-screens.js).
 import('./layout/settings-screens.js').catch(() => {});
+import('./settings-skills.js').catch(() => {});
 
 // --- Lot 6: Settings › My data (lib/notes.js) -------------------------------------
 async function renderNotes() {

@@ -289,3 +289,22 @@ body:has(.connect:not([hidden])) .scrim { opacity: 1; pointer-events: auto; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
 .row:focus-visible, .opt:focus-visible { outline-offset: -2px; }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
+
+/* Skills (settings-skills.js). */
+.skills-list { display: flex; flex-direction: column; gap: 12px; }
+.skills-list .row { padding: 0 16px 0 0; }
+.skills-list .row.sub { padding-left: 16px; }
+.skills-list .open { flex: 1; min-width: 0; border: 0; background: transparent; text-align: left; padding: 10px 0 10px 16px; cursor: pointer; }
+.skills-list .open .s { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skills-list .row:hover { background: var(--hover); }
+.skills-list .row.off .open { opacity: .55; }
+.skill-form label { font-size: 12.5px; color: var(--muted); margin: 6px 6px -4px; }
+.skill-form textarea, .skill-form select { border: 1px solid var(--line); border-radius: var(--r); background: var(--card); padding: 11px 12px; font-size: 13.5px; outline: none; resize: vertical; width: 100%; }
+.skill-form textarea:focus, .skill-form select:focus { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.skill-parent { display: flex; flex-direction: column; gap: 8px; }
+.skill-parent[hidden] { display: none; }
+#skill-more { margin-top: 16px; }
+.skill-text { margin: 12px 0; padding: 14px 16px; background: var(--card); border-radius: var(--r); }
+.skill-text h3 { margin: 0; font-size: 14px; }
+.skill-text pre { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 var(--font); }
+#scr-skills.dropping { box-shadow: 0 0 0 2px var(--accent) inset; border-radius: var(--r); }

@@ -29,6 +29,7 @@ import { modelTurn } from '../models/providers.js';
 import { LineSplitter } from '../models/sse.js';
 import { resultsMessage, neutralize } from '../prompt.js';
 import { partsFor, giveParts, BEFORE } from '../prompt-parts.js';
+import { getSkills, chooseSkills, giveSkills, askedSkill, discussionSkills, hostOf } from '../skills.js';
 import { chatBefore, chatDigest } from '../chats.js';
 import { doubtfulValue } from '../reading-check.js';
 import { brainName } from '../brand.js';
@@ -230,7 +231,8 @@ async function runStep(r, cmd) {
       result = await doRemember(r, cmd);
       break;
     case 'help':
-      result = cmd.topic !== BEFORE ? { ok: true, message: t('task.helpGiven') }
+      result = cmd.skill ? await askSkill(r, cmd.skill)
+        : cmd.topic !== BEFORE ? { ok: true, message: t('task.helpGiven') }
         : chatBefore(state, r.startTabId) ? { ok: true, message: t('task.beforeGiven') }
           : { ok: false, code: 'no_chat_before', message: t('task.beforeNone') };
       break;
@@ -437,6 +439,8 @@ async function openConversation(r) {
   const built = spec ?? await buildOpening({ openMic, conv: r.conv, request: state.task.request, mode: state.task.mode, target: state.task.target, observation, before: chatBefore(state, r.startTabId), routine: state.task.routine, ultra: r.settings?.image === 'ultra' });
   const convo = built.convo;
   r.priorRequests = built.priorRequests; // lot 8: the judge reads your words, word for word
+  r.skillHost = hostOf(r.target?.origin);
+  saySkills(built.skills);
   r.startOrigin ??= r.target?.origin;
   r.convo = convo;
   r.system = built.system;
@@ -737,7 +741,7 @@ function lineRunner(r, turn) {
     if ((cmd.verb === 'observe' || (cmd.verb === 'hover' && result?.lu)) && result?.ok && !result.inchange) item.payload = getLastObservation()?.payload;
     if (cmd.verb === 'extract' && result?.ok && r.extractPayload) item.payload = r.extractPayload;
     // Not a payload: that would pass for a page reading.
-    if (cmd.verb === 'help' && result?.ok) item[cmd.topic === BEFORE ? 'before' : 'part'] = cmd.topic;
+    if (cmd.verb === 'help' && result?.ok) { if (cmd.skill) item.skill = result.skill; else item[cmd.topic === BEFORE ? 'before' : 'part'] = cmd.topic; }
     if (cmd.verb === 'files' && result?.ok && result.list) item.payload = result.list; // lot 10
     if (cmd.name && result?.lecture) item.payload = result.lecture; // name not found: the page as it is now
     if ((cmd.verb === 'look' || cmd.verb === 'zoom' || result?.aiming || (cmd.verb === 'film' && result?.strip)) && result?.ok) {
@@ -839,5 +843,30 @@ async function nextMessage(r, turn, lastMode) {
   const lo = getLastObservation();
   const obs = lo?.tabId === r.target.tabId ? lo.obs : null;
   const wanted = partsFor({ mode: state.task.mode, obs, moving: keepsMoving(r.target.tabId), listening: sensesOn() });
-  return giveParts({ role: 'user', parts }, r.convo, wanted, items.map((it) => it.part).filter(Boolean));
+  const next = giveParts({ role: 'user', parts }, r.convo, wanted, items.map((it) => it.part).filter(Boolean));
+  return joinSkills(r, next, items.map((it) => it.skill).filter(Boolean));
+}
+
+// Skills (lib/skills.js) during the task: the one the brain asked for, and those of the site the task
+// has just reached.
+async function joinSkills(r, message, ids) {
+  // pendingUrl: a slow page the task has just opened still shows the address of the one before.
+  const tab = await chrome.tabs.get(r.target.tabId).catch(() => null);
+  const host = hostOf(tab?.pendingUrl || tab?.url);
+  const moved = host !== r.skillHost;
+  r.skillHost = host;
+  if (!moved && !ids.length) return message;
+  const skills = await getSkills();
+  const choice = moved ? chooseSkills({ skills, host, request: state.task.request, active: discussionSkills(r.convo) }) : { use: [], offer: [], off: [] };
+  saySkills({ used: giveSkills(message, r.convo, { skills, ...choice, asked: skills.filter((s) => ids.includes(s.id)) }) });
+  return message;
+}
+async function askSkill(r, name) {
+  const skill = askedSkill(name, await getSkills(), r.skillHost);
+  return skill ? { ok: true, skill: skill.id, message: t('task.skillGiven', { name: skill.name }) }
+    : { ok: false, code: 'skill_unknown', message: t('task.skillUnknown', { name }) };
+}
+// The chat and the log say which skills served this request, even when the discussion already held them.
+function saySkills({ used, off = [] }) {
+  if (used.length || off.length) dispatch({ type: 'task.skills', used, off });
 }

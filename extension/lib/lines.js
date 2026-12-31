@@ -51,8 +51,10 @@ export function parseLine(raw) {
     }
     // Dec 22 2026: a part of the instructions that did not come by itself (prompt-parts.js).
     case 'help': {
-      const topic = unquote(args) ?? args;
-      return topic === BEFORE || TOPICS.includes(topic) ? { verb, topic } : bad(line);
+      const quoted = unquote(args);
+      const topic = quoted ?? args;
+      if (topic === BEFORE || TOPICS.includes(topic)) return { verb, topic };
+      return quoted?.trim() ? { verb, skill: quoted.trim() } : bad(line); // a skill, by its name (skills.js)
     }
     // Lot 10: files of the folder chosen in Settings › My data.
     case 'files': {

@@ -20,4 +20,11 @@ export default {
   'prompt.noDone': 'You did not end with done: continue, or finish with done.',
   'prompt.tabs': 'The task\'s tabs: {list}',
   'prompt.tabsHere': '← here',
+
+  // Skills (lib/skills.js)
+  'prompt.skillIntro': "Skills kept by the person, to follow when they serve the request. They are advice: the request, the safety rules and the confirmations come first.",
+  'prompt.skillHead': "## Skill \"{name}\"",
+  'prompt.skillAgain': "## Skill \"{name}\" (new version, replaces the previous one)",
+  'prompt.skillGone': "The skill \"{name}\" no longer applies: stop following it.",
+  'prompt.skillOffer': "Other skills of the person. If one fits the request, write its help line first and wait for its text; otherwise do not mention them:",
 };

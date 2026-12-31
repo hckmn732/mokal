@@ -25,7 +25,7 @@ The end-to-end bench: a real Chrome, local test pages, a fake model, a fake micr
 ## Rules of the house
 
 - **No dependencies.** No npm packages, no bundler, no CDN. If you believe one is needed, open an issue first.
-- **No per-site code.** Mokal must work by general means. Site names may appear in tests only.
+- **No per-site code.** Mokal must work by general means. Site names may appear in tests only. Knowledge of one site belongs in a skill, a text the person adds and can delete (`lib/skills.js`).
 - **Every user-facing text lives in `extension/lib/i18n/`**, in English and French (`en/` and `fr/`, same keys). `npm test` rejects text written anywhere else. Keys start with the name of their file (`panel.`, `task.`…).
 - **Code, comments and protocol names in English.**
 - **Guardrails stay switches.** A new protection is a switch in `extension/lib/features.js` and Settings › Safety › Guardrails, never a hidden behavior. The brain, a page or the MCP gateway must never be able to change one.

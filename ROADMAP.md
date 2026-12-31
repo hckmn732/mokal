@@ -16,6 +16,7 @@ Where Mokal is going. Dates are not promised; the order is.
 - **Mokal notes.** Short notes you approve, visible and erasable in Settings.
 - **Secrets masked on disk.** Export of a discussion as Markdown, of an answer as a document, of a task's log as a file.
 - **Routines.** Save a finished task and run it again with one click.
+- **Skills.** Short texts you add, edit and delete, used when the site and your request match.
 - **Files.** Mokal lists and attaches files from one folder you chose.
 - **Attachments.** Images, text, PDF and Office files, read on this computer and kept encrypted.
 - **Settings in one short list.** One key per service, tested before it is saved; models read from each service.
@@ -31,12 +32,13 @@ Where Mokal is going. Dates are not promised; the order is.
 ## Later
 
 - A Chrome Web Store listing, once the above is stable.
+- Draft a skill from a finished task, for you to correct and keep.
 - More languages (see "Adding a language" in the README).
 
 ## Not planned
 
 - Telemetry of any kind. Nothing leaves the computer except to the services you chose.
 - Several tasks at once.
-- Per-site rules.
+- Per-site code. Knowledge of one site goes in skills, which you add and delete.
 
 Ideas are welcome: open an issue with the "idea" form.

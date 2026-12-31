@@ -90,6 +90,6 @@ test('M7. Ce qui est compté hors des tours (écoute) est nommé à part ; une t
 
 test('M8. La répartition ne garde que des nombres : rien de la page ni de la demande', () => {
   const m = splitInput(weighInput({ system: RULES, convo: [user('mot secret', img)], first: 0, imageTokens: 200 }), 2000);
-  assert.deepEqual(Object.keys(m).sort(), ['files', 'images', 'old', 'page', 'rules', 'work']);
+  assert.deepEqual(Object.keys(m).sort(), ['files', 'images', 'old', 'page', 'rules', 'skills', 'work']);
   assert.ok(Object.values(m).every((n) => Number.isFinite(n)));
 });

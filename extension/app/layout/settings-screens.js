@@ -28,8 +28,12 @@ export function go(name, { focus = true } = {}) {
   paint(focus, target === 'home' ? 'enter-left' : 'enter-right');
 }
 
+// A screen with something unsaved can keep the person on it: a function that returns false.
+export const beforeBack = new Map();
+
 export function back() {
   if (stack.length <= 1) return false;
+  if (beforeBack.get(stack.at(-1))?.() === false) return true;
   stack.pop();
   const cur = stack.at(-1);
   history.replaceState(null, '', cur === 'home' ? location.pathname + location.search : `#${cur}`);

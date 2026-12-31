@@ -7,6 +7,7 @@ import { format, formatCompact } from '../observation.js';
 import { systemPrompt, firstMessage, neutralize, notesBlock } from '../prompt.js';
 import { partsFor, giveParts } from '../prompt-parts.js';
 import { getNotes } from '../notes.js';
+import { getSkills, chooseSkills, giveSkills, discussionSkills, hostOf } from '../skills.js';
 import { t } from '../i18n.js';
 
 // The page reading joined to the first message, from a read result and its observation.
@@ -31,8 +32,11 @@ export async function buildOpening({ conv, request, mode, target, observation, b
   const link = before ? `\n${t('prompt.beforeOffer', { count: before.items.length })}` : '';
   const opening = { role: 'user', parts: [{ text: intro + firstMessage({ request, mode, target, observation, routine, openMic }) + link }] };
   const convo = [...prior.messages, giveParts(opening, prior.messages, partsFor({ mode, obs: observation?.obs }))];
+  const skills = await getSkills();
+  const choice = chooseSkills({ skills, host: hostOf(target?.origin), request, active: discussionSkills(prior.messages) });
+  const used = giveSkills(opening, prior.messages, { skills, ...choice });
   const system = systemPrompt(undefined, { ultra }) + notesBlock(await getNotes()); // fixed for the whole task (cache); lot 6: your notes
-  return { convo, system, priorRequests: prior.requests ?? [] };
+  return { convo, system, priorRequests: prior.requests ?? [], skills: { used, off: choice.off } };
 }
 
 // What tells whether the page is still the one an answer was prepared for: a short fingerprint

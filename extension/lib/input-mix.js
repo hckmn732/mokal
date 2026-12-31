@@ -1,5 +1,5 @@
-// Where the input tokens of a turn go (Dec 22 2026): earlier requests, instructions, your request and
-// the page, actions and results, images, attachments. Pure, tested on its own.
+// Where the input tokens of a turn go (Dec 22 2026): earlier requests, instructions, skills, your
+// request and the page, actions and results, images, attachments. Pure, tested on its own.
 //
 // Providers report one total. The split is estimated from what was sent, then fitted to that total:
 // its parts always add up to the figure of the log. Only numbers are kept, never a text.
@@ -13,17 +13,18 @@ const TEXT_CHARS = 2.7;
 const partsChars = (m) => (m.given ?? []).reduce((n, k) => n + (PARTS[k]?.length ?? 0), 0);
 const textChars = (m) => (m.role === 'assistant'
   ? (m.anthropic ? m.anthropic.reduce((n, b) => n + (b.type === 'text' ? b.text.length : 0), 0) : String(m.text ?? '').length)
-  : (m.parts ?? []).reduce((n, p) => n + (p.text ? p.text.length : 0), 0) - partsChars(m));
+  : (m.parts ?? []).reduce((n, p) => n + (p.text ? p.text.length : 0), 0) - partsChars(m) - (m.skillChars ?? 0));
 const imagesIn = (m) => (m.parts ?? []).filter((p) => p.image).length;
 
 // convo: the messages as sent; first: the index of the current request's message;
 // imageTokens: weight of one image; attachTokens: weight of the attachments.
 export function weighInput({ system, convo, first, imageTokens = 0, attachTokens = 0 }) {
-  const w = { old: 0, rules: String(system ?? '').length / RULES_CHARS, page: 0, work: 0, images: 0, files: attachTokens };
+  const w = { old: 0, rules: String(system ?? '').length / RULES_CHARS, skills: 0, page: 0, work: 0, images: 0, files: attachTokens };
   convo.forEach((m, i) => {
     const text = Math.max(0, textChars(m)) / TEXT_CHARS;
     const images = imagesIn(m) * imageTokens;
     w.rules += partsChars(m) / RULES_CHARS;
+    w.skills += (m.skillChars ?? 0) / TEXT_CHARS;
     if (i < first) w.old += text + images;
     else {
       w[i === first ? 'page' : 'work'] += text;

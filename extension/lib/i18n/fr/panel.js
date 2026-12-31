@@ -397,4 +397,9 @@ export default {
   "panel.welcomeSubGuide": "Mokal voit la page en continu et te montre où cliquer.",
   'panel.scopeAdd': "Ajouter au groupe Mokal",
   'panel.scopeRemove': "Retirer de Mokal",
+
+  // Skills (lib/skills.js)
+  'panel.skillsUsed': (p) => `${p.n > 1 ? 'Skills utilisés' : 'Skill utilisé'} : ${p.list}`,
+  'panel.skillsOff': "Skill éteint, non utilisé : {list}",
+  'panel.skillMenu': "Skills à utiliser",
 };

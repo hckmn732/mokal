@@ -135,6 +135,17 @@ async function zipRead(bytes, entry, budget) {
   return out;
 }
 
+// The texts of an archive (skills, lib/skill-files.js): name -> text, or null for what `only` leaves out.
+export async function readZip(bytes, { only, max }) {
+  const budget = { left: max };
+  const out = new Map();
+  for (const [name, entry] of zipEntries(bytes)) {
+    if (name.endsWith('/')) continue;
+    out.set(name, only(name) ? new TextDecoder().decode(await zipRead(bytes, entry, budget)) : null);
+  }
+  return out;
+}
+
 async function zipText(bytes, entries, name, budget, required = true) {
   const e = entries.get(name);
   if (!e) {

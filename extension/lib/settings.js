@@ -447,7 +447,7 @@ async function forgetMovedKeys(before, after) {
 
 
 // Settings › My data (Dec 19 2026). resetSettings: the settings a new installation gets
-// (guardrails included); keys, consents, notes, routines and history stay. eraseAll:
+// (guardrails included); keys, consents, notes, routines, skills and history stay. eraseAll:
 // everything Mokal keeps on this computer is removed, and Mokal starts as if new.
 export async function resetSettings() {
   await load();

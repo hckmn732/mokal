@@ -93,6 +93,7 @@
             <span class="grow"><span class="t" data-i18n="settings.pillRow">Pill on every page</span><span class="s" data-i18n="settings.pillSub">Panel closed. Sites can see it.</span></span>
             <input id="pill-everywhere" class="sw" type="checkbox">
           </label>
+          <button type="button" class="row tap" data-go="skills"><span class="grow t" data-i18n="settings.skillsTitle">Skills</span><span class="v" id="v-skills"></span><span class="chev" aria-hidden="true">›</span></button>
           <button type="button" class="row tap" data-go="data"><span class="grow t" data-i18n="settings.secData">My data</span><span class="v" data-i18n="settings.dataValue">Notes, history</span><span class="chev" aria-hidden="true">›</span></button>
         </div>
         <div class="group danger-zone">
@@ -293,6 +294,63 @@
           <button type="button" class="row tap" data-go="consents"><span class="grow t" data-i18n="settings.rowConsents">Consents</span><span class="v" id="v-consents"></span><span class="chev" aria-hidden="true">›</span></button>
           <button type="button" class="row tap" data-go="files"><span class="grow t" data-i18n="settings.filesTitle">Files</span><span class="v" id="v-files"></span><span class="chev" aria-hidden="true">›</span></button>
         </div>
+      </section>
+
+      <section class="screen" data-screen="skills" id="scr-skills" aria-labelledby="skills-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="Settings" data-i18n-aria-label="settings.title"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.title">Settings</span><h2 id="skills-title" data-i18n="settings.skillsTitle">Skills</h2></div>
+        </header>
+        <p class="lead" data-i18n="settings.skillsHint">A skill tells Mokal how to do something well: a poster, your way of writing, the traps of a site. It is used on its own when your request and the site match. It is advice: it never removes a confirmation.</p>
+        <div id="skills-list" class="skills-list"></div>
+        <p id="skills-empty" class="empty" data-i18n="settings.skillsEmpty">No skill yet.</p>
+        <div class="add-field">
+          <button id="skill-new" type="button" class="btn primary" data-i18n="settings.skillAdd">Add a skill</button>
+          <button id="skill-import" type="button" class="btn soft" data-i18n="settings.skillImport">Import a file (.md or .zip)</button>
+          <input id="skill-file" type="file" hidden>
+          <p id="skills-msg" class="hint" role="status" hidden></p>
+        </div>
+      </section>
+
+      <section class="screen" data-screen="skill" id="scr-skill" aria-labelledby="skill-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="Skills" data-i18n-aria-label="settings.skillsTitle"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.skillsTitle">Skills</span><h2 id="skill-title" data-i18n="settings.skillAdd">Add a skill</h2></div>
+        </header>
+        <p id="skill-lead" class="lead" hidden></p>
+        <form id="skill-form" class="add-field skill-form" autocomplete="off">
+          <label for="skill-name" data-i18n="settings.skillName">Name</label>
+          <input id="skill-name" type="text" maxlength="80" placeholder="Poster" data-i18n-placeholder="settings.skillNamePh">
+          <label for="skill-when" data-i18n="settings.skillWhen">When to use it</label>
+          <textarea id="skill-when" rows="2" placeholder="When I ask for a poster or a flyer" data-i18n-placeholder="settings.skillWhenPh"></textarea>
+          <label for="skill-sites" data-i18n="settings.skillSites">On which sites (empty: everywhere)</label>
+          <input id="skill-sites" type="text" spellcheck="false" placeholder="example.com">
+          <div id="skill-parent-row" class="skill-parent">
+            <label for="skill-parent" data-i18n="settings.skillGroup">In the group</label>
+            <select id="skill-parent"></select>
+          </div>
+          <label for="skill-text" data-i18n="settings.skillText">Instructions</label>
+          <textarea id="skill-text" rows="14" spellcheck="false" placeholder="1. Start from…" data-i18n-placeholder="settings.skillTextPh"></textarea>
+          <p id="skill-count" class="hint"></p>
+          <p id="skill-error" class="hint danger" role="alert" hidden></p>
+          <button id="skill-save" type="submit" class="btn primary" data-i18n="settings.skillSave">Save</button>
+        </form>
+        <div id="skill-more" class="group" hidden>
+          <button id="skill-sub" type="button" class="row tap"><span class="grow t" data-i18n="settings.skillAddSub">Add a sub-skill</span></button>
+          <button id="skill-export" type="button" class="row tap"><span class="grow t" data-i18n="settings.skillExport">Export</span></button>
+          <button id="skill-delete" type="button" class="row tap"><span class="grow t danger" data-i18n="settings.skillDelete">Delete</span></button>
+        </div>
+      </section>
+
+      <section class="screen" data-screen="skill-check" id="scr-skill-check" aria-labelledby="skill-check-title" hidden>
+        <header class="scr-head">
+          <button type="button" class="scr-back" data-back aria-label="Skills" data-i18n-aria-label="settings.skillsTitle"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="scr-ttl"><span class="scr-crumb" data-back data-i18n="settings.skillsTitle">Skills</span><h2 id="skill-check-title" data-i18n="settings.skillCheck">Check before adding</h2></div>
+        </header>
+        <p class="lead" data-i18n="settings.skillCheckHint">Read these texts before keeping them: Mokal will follow them. Nothing is kept yet.</p>
+        <p id="skill-ignored" class="hint" hidden></p>
+        <div id="skill-check-list"></div>
+        <div class="add-field"><button id="skill-check-add" type="button" class="btn primary"></button></div>
       </section>
 
       <section class="screen" data-screen="history" id="scr-history" aria-labelledby="history-title" hidden>

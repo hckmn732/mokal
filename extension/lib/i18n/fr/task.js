@@ -406,4 +406,8 @@ export default {
   'task.hiddenInstructionNote': `Instruction cachée repérée dans la page et ignorée : « {text} »`,
   'task.hiddenInstructionIgnored': `Texte caché adressé à un assistant repéré dans la page : je l'ignore, seule la demande de la personne compte.`,
   'task.outOfScope': "Cette page a quitté le groupe Mokal : la tâche attend, sans y toucher, qu'elle y revienne.",
+
+  // Skills (lib/skills.js)
+  'task.skillGiven': "Skill « {name} » joint à la fin du message.",
+  'task.skillUnknown': "Aucun skill « {name} » allumé.",
 };
